@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "./lib/api";
-import { employeePresence, weeklyCompletedSeconds } from "./lib/attendance";
+import { employeePresence, shouldConfirmEarlyClockOut, weeklyCompletedSeconds } from "./lib/attendance";
 import { auditDisplayRows } from "./lib/audit";
 import {
   formatLeaveAmount,
@@ -930,7 +930,16 @@ function Dashboard({
           {canClock && (
             <Button
               disabled={busy}
-              onClick={onClock}
+              onClick={() => {
+                if (
+                  open &&
+                  shouldConfirmEarlyClockOut(uncappedTodaySeconds, dailyLimitMins) &&
+                  !window.confirm(
+                    `You've worked ${formatDuration(uncappedTodaySeconds)} today, below your daily limit of ${formatDuration(dailyLimitMins * 60)}. Clock out anyway?`,
+                  )
+                ) return;
+                onClock();
+              }}
               className="h-12 bg-white text-[#6d1e12] hover:bg-orange-50"
             >
               {busy ? (

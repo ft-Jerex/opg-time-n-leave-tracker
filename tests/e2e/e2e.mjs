@@ -129,6 +129,7 @@ await test("HR exports monthly time logs", async (page) => {
 
 await test("operational user clocks attendance and submits correction and leave", async (page) => {
   await signIn(page, "user");
+  page.on("dialog", (dialog) => dialog.accept());
   const clock = page.getByRole("button", { name: /Clock (in|out)/i });
   const before = await clock.textContent();
   await clock.click();

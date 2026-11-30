@@ -3,8 +3,16 @@ import assert from "node:assert/strict";
 import {
   completedRecordedSeconds,
   employeePresence,
+  shouldConfirmEarlyClockOut,
   weeklyCompletedSeconds,
 } from "../../src/client/lib/attendance.js";
+
+test("clock-out needs confirmation only below a configured daily limit", () => {
+  assert.equal(shouldConfirmEarlyClockOut(479 * 60, 480), true);
+  assert.equal(shouldConfirmEarlyClockOut(480 * 60, 480), false);
+  assert.equal(shouldConfirmEarlyClockOut(481 * 60, 480), false);
+  assert.equal(shouldConfirmEarlyClockOut(0, null), false);
+});
 
 test("recorded hours stop increasing at the non-overtime daily limit", () => {
   assert.equal(

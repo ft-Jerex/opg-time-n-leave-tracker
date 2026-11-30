@@ -121,6 +121,7 @@ await run("user-personal-data", "user", desktop, async (page) => {
 }, { allowExpectedNetworkErrors: true });
 
 await run("user-clock-refresh-recent", "user", desktop, async (page) => {
+  page.on("dialog", (dialog) => dialog.accept());
   const clock = page.getByRole("button", { name: /Clock (in|out)/i });
   if ((await clock.textContent()).toLowerCase().includes("out")) {
     await clock.click();

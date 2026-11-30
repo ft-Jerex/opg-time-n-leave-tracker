@@ -14,6 +14,9 @@ export const completedRecordedSeconds = ({
   return Math.min(seconds, limitSeconds);
 };
 
+export const shouldConfirmEarlyClockOut = (workedSeconds, dailyLimitMins) =>
+  Number.isFinite(dailyLimitMins) && workedSeconds < dailyLimitMins * 60;
+
 export const weeklyCompletedSeconds = ({
   dates,
   summaries,
