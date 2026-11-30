@@ -432,6 +432,37 @@ test(
       assert.match(exportResult.text, /^employee_number,/);
       if (preset === "overtime-by-department") assert.match(exportResult.text, /NS-0001/);
     }
+    await pool.query(
+      `INSERT INTO leave_balances (
+         balance_id,tenant_id,employee_id,leave_type_id,period,accrued,
+         carried_over,manual_adjustments,used,pending,remaining,unit,as_of
+       ) VALUES (
+         'bal-morgan-sick-old','northstar','ns-morgan','ns-sick','2025',99,
+         0,0,0,0,99,'days','2025-01-01'
+       )`,
+    );
+    const balanceSnapshotsBeforeLiability = await pool.query(
+      `SELECT balance_id,leave_type_id,remaining::numeric,as_of
+         FROM leave_balances
+        WHERE tenant_id='northstar' AND employee_id='ns-morgan'
+        ORDER BY leave_type_id,as_of DESC,balance_id DESC`,
+    );
+    const currentLiability = await admin.get("/api/v1/reports/leave-balance-liability?from=1900-01-01&to=1900-01-31&employee_id=ns-morgan");
+    assert.equal(currentLiability.status, 200);
+    assert.deepEqual(
+      currentLiability.body.items.map(({ leave_type_id, remaining, as_of }) => ({ leave_type_id, remaining, as_of })),
+      balanceSnapshotsBeforeLiability.rows
+        .filter((row, index, rows) => index === rows.findIndex((candidate) => candidate.leave_type_id === row.leave_type_id))
+        .map(({ leave_type_id, remaining, as_of }) => ({ leave_type_id, remaining, as_of })),
+    );
+    assert.ok(currentLiability.body.items.every(({ as_of }) => as_of > "1900-01-31"));
+    const balanceSnapshotsAfterLiability = await pool.query(
+      `SELECT balance_id,leave_type_id,remaining::numeric,as_of
+         FROM leave_balances
+        WHERE tenant_id='northstar' AND employee_id='ns-morgan'
+        ORDER BY leave_type_id,as_of DESC,balance_id DESC`,
+    );
+    assert.deepEqual(balanceSnapshotsAfterLiability.rows, balanceSnapshotsBeforeLiability.rows);
     const leaveTaken = await admin.get("/api/v1/reports/leave-taken?from=2026-07-01&to=2026-07-31");
     assert.equal(leaveTaken.status, 200);
     assert.equal(leaveTaken.body.preset, "leave-taken");

@@ -20,8 +20,8 @@ const tenantInfo = async (tenantId) => {
   return { ...tenant, from: firstOfMonth(today), to: today };
 };
 
-const baseFilters = (req, from, to) => {
-  const params = [req.tenantId, from, to];
+const baseFilters = (req, from, to, { includeDateRange = true } = {}) => {
+  const params = includeDateRange ? [req.tenantId, from, to] : [req.tenantId];
   const where = ["e.tenant_id=$1"];
   const add = (sql, value) => { params.push(value); where.push(sql.replaceAll("$VALUE", `$${params.length}`)); };
   const query = req.query || {};
@@ -200,19 +200,24 @@ const leaveTaken = async (req, info) => {
 };
 
 const liability = async (req, info) => {
-  const { params, where } = baseFilters(req, req.query.from || info.from, req.query.to || info.to);
+  const { params, where } = baseFilters(req, req.query.from || info.from, req.query.to || info.to, { includeDateRange: false });
   const rate = Number(info.settings?.mock_leave_valuation_rate || 1);
   const result = await pool.query(
     `SELECT e.employee_id,e.employee_number,e.name,e.department_id,d.name AS department_name,
-            b.leave_type_id,lt.name AS leave_type_name,lt.unit,b.remaining::numeric,
+            b.leave_type_id,lt.name AS leave_type_name,lt.unit,b.remaining::numeric,b.as_of,
             $${params.length + 1}::numeric AS valuation_rate,(b.remaining*$${params.length + 1}::numeric)::numeric AS estimated_value
        FROM employees e JOIN departments d ON d.tenant_id=e.tenant_id AND d.department_id=e.department_id
-       JOIN leave_balances b ON b.tenant_id=e.tenant_id AND b.employee_id=e.employee_id
+       JOIN (
+         SELECT DISTINCT ON (lb.tenant_id,lb.employee_id,lb.leave_type_id) lb.*
+           FROM leave_balances lb
+          WHERE lb.tenant_id=$1
+          ORDER BY lb.tenant_id,lb.employee_id,lb.leave_type_id,lb.as_of DESC,lb.balance_id DESC
+       ) b ON b.tenant_id=e.tenant_id AND b.employee_id=e.employee_id
        JOIN leave_types lt ON lt.tenant_id=b.tenant_id AND lt.leave_type_id=b.leave_type_id
-      WHERE ${where.join(" AND ")} AND b.as_of BETWEEN $2::date AND $3::date ORDER BY e.employee_number,lt.name,e.employee_id`,
+      WHERE ${where.join(" AND ")} ORDER BY e.employee_number,lt.name,e.employee_id`,
     [...params, rate],
   );
-  return { rows: result.rows, basis: "Remaining leave balances are multiplied by a mock valuation rate and labeled as an estimate; this does not execute payroll or accounting.", title: "End-of-year leave balance liability", valuation_rate: rate };
+  return { rows: result.rows, basis: "Current remaining leave balance snapshots are shown with their as-of dates and multiplied by a mock valuation rate; the report date range does not reconstruct historical balances or execute payroll or accounting.", title: "End-of-year leave balance liability", valuation_rate: rate };
 };
 
 export const generateReport = async (req, { all = false } = {}) => {
