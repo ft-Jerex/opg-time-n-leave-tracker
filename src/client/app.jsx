@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { api } from "./lib/api";
 import { employeePresence, shouldConfirmEarlyClockOut, weeklyCompletedSeconds } from "./lib/attendance";
-import { auditDisplayRows } from "./lib/audit";
 import {
   formatLeaveAmount,
   hasLeavePeriodEnded,
@@ -76,11 +75,11 @@ const administratorResources = [
   "job-leave-policies",
   "attachments",
   "holiday-calendars",
-  "audit-events",
 ];
 const resourceNames = [...employeeResources, ...administratorResources];
 const emptyData = {
   ...Object.fromEntries(resourceNames.map((name) => [name, []])),
+  "audit-events": [],
   "job-profile": null,
   "leave-options": [],
 };
@@ -4385,20 +4384,27 @@ function Audit({ data, notify }) {
   const { query, action, target, actor, from, to, sort } = view;
   const page = Number(view.page) || 1;
   const pageSize = Number(view.pageSize) || 25;
-  const auditEvents = auditDisplayRows(data["audit-events"], data);
-  const actions = [...new Set(auditEvents.map((item) => item.action))].sort();
-  const targets = [...new Set(auditEvents.map((item) => item.target_type))].sort();
-  const actors = [...new Map(auditEvents.filter((item) => item.actor_user_id).map((item) => [item.actor_user_id, item.actor])).entries()];
-  const rows = auditEvents.filter((item) => {
-    const occurred = String(item.occurred_at || "").slice(0, 10);
-    return (action === "all" || item.action === action) &&
-      (target === "all" || item.target_type === target) &&
-      (actor === "all" || item.actor_user_id === actor) &&
-      (!from || occurred >= from) && (!to || occurred <= to) &&
-      `${item.actor || ""} ${item.action} ${item.target_type} ${item.target_name} ${item.reason || ""}`.toLowerCase().includes(query.toLowerCase());
-  }).sort((a, b) => sort === "oldest" ? String(a.occurred_at).localeCompare(String(b.occurred_at)) : String(b.occurred_at).localeCompare(String(a.occurred_at)));
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const visible = rows.slice((page - 1) * pageSize, page * pageSize);
+  const debouncedQuery = useDebouncedValue(query);
+  const [result, setResult] = useState({ items: [], total: 0, page_count: 1, facets: { actions: [], targets: [], actors: [] } });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    api.auditEvents({ q: debouncedQuery, actor_user_id: actor === "all" ? "" : actor, action: action === "all" ? "" : action, target_type: target === "all" ? "" : target, from, to, direction: sort === "oldest" ? "asc" : "desc", page, page_size: pageSize })
+      .then((next) => {
+        if (cancelled) return;
+        setResult(next);
+        if (next.total && page > next.page_count) setView({ page: String(next.page_count) });
+      })
+      .catch((failure) => { if (!cancelled) setError(failure.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [debouncedQuery, actor, action, target, from, to, sort, page, pageSize, retry]);
+  const { items: visible, total, page_count: pageCount, facets } = result;
+  const auditTime = (value) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: data.tenants[0]?.timezone || "UTC" }).format(new Date(value));
   const setFilter = (key, value) => setView({ [key]: value, page: "1" });
   const exportCsv = async () => {
     try {
@@ -4408,12 +4414,12 @@ function Audit({ data, notify }) {
       link.download = result.filename;
       link.click();
       URL.revokeObjectURL(link.href);
-      notify(`Exported ${rows.length} filtered audit events.`);
+      notify("Audit CSV exported.");
     } catch (error) { notify(error.message, "error"); }
   };
   return (
     <div className="space-y-5">
-      <Header title="Audit events" detail="Immutable tenant activity with server-safe filtered CSV export." action={<Button onClick={exportCsv}>Export all filtered events</Button>} />
+      <Header title="Audit events" detail="Immutable tenant activity with filtered CSV export. Times use the organization timezone." action={<Button onClick={exportCsv} disabled={loading || Boolean(error) || query !== debouncedQuery}>Export all filtered events</Button>} />
       <FilterToolbar
         viewKey="audit"
         viewState={view}
@@ -4423,18 +4429,18 @@ function Audit({ data, notify }) {
         sort={sort}
         onSort={(value) => setFilter("sort", value)}
         sortOptions={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]}
-        resultCount={rows.length}
+        resultCount={loading ? undefined : total}
         filters={[
-          { id: "action", label: "Action", value: action, onChange: (value) => setFilter("action", value), options: [{ value: "all", label: "All actions" }, ...actions.map((value) => ({ value, label: human(value) }))] },
-          { id: "target", label: "Target", value: target, onChange: (value) => setFilter("target", value), options: [{ value: "all", label: "All targets" }, ...targets.map((value) => ({ value, label: human(value) }))] },
-          { id: "actor", label: "Actor", value: actor, onChange: (value) => setFilter("actor", value), options: [{ value: "all", label: "All actors" }, ...actors.map(([value, label]) => ({ value, label }))] },
+          { id: "action", label: "Action", value: action, onChange: (value) => setFilter("action", value), options: [{ value: "all", label: "All actions" }, ...facets.actions.map((value) => ({ value, label: human(value) }))] },
+          { id: "target", label: "Target", value: target, onChange: (value) => setFilter("target", value), options: [{ value: "all", label: "All targets" }, ...facets.targets.map((value) => ({ value, label: human(value) }))] },
+          { id: "actor", label: "Actor", value: actor, onChange: (value) => setFilter("actor", value), options: [{ value: "all", label: "All actors" }, ...facets.actors.map(([value, label]) => ({ value, label }))] },
         ]}
         onClear={() => resetView()}
       >
         <label className="text-sm font-semibold">From<input aria-label="Audit from" type="date" value={from} onChange={(event) => setFilter("from", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label>
         <label className="text-sm font-semibold">To<input aria-label="Audit to" type="date" value={to} onChange={(event) => setFilter("to", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label>
       </FilterToolbar>
-      {visible.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b">{["Time", "Actor", "Action", "Target", "Reason"].map((label) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map((item) => <tr className="border-b last:border-0" key={item.event_id}><td className="p-4">{dateTime(item.occurred_at)}</td><td className="p-4">{item.actor}</td><td className="p-4 font-semibold">{human(item.action)}</td><td className="p-4">{item.target_type} · {item.target_name}</td><td className="p-4">{item.reason || "—"}</td></tr>)}</tbody></table><Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={rows.length} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No audit activity matches" detail="Clear a filter or broaden the date range." />}
+      {loading ? <Loading /> : error ? <ErrorState message={error} retry={() => setRetry((value) => value + 1)} /> : visible.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b">{["Time", "Actor", "Action", "Target", "Reason"].map((label) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map((item) => <tr className="border-b last:border-0" key={item.event_id}><td className="p-4">{auditTime(item.occurred_at)}</td><td className="p-4">{item.actor}</td><td className="p-4 font-semibold">{human(item.action)}</td><td className="p-4">{item.target_type} · {item.target_name}</td><td className="p-4">{item.reason || "—"}</td></tr>)}</tbody></table><Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={total} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No audit activity matches" detail="Clear a filter or broaden the date range." />}
     </div>
   );
 }
@@ -4797,7 +4803,14 @@ function PlatformSettings() {
 }
 
 function OrganizationOverview({ data, onNavigate }) {
-  return <div className="space-y-5"><Header title="Organization overview" detail="Tenant administration, workforce visibility, and policy health." /><div className="grid gap-4 sm:grid-cols-4"><Metric value={data.employees.filter((item) => item.status === "active").length} label="Active employees" /><Metric value={data["job-profiles"].length} label="Job profiles" /><Metric value={data["leave-requests"].length} label="Leave requests" /><Metric value={data["audit-events"].length} label="Audit events" /></div><Card><CardHeader><CardTitle>Administration workspace</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-3"><Button variant="outline" onClick={() => onNavigate("jobs")}>Jobs and policies</Button><Button variant="outline" onClick={() => onNavigate("directory")}>Directory</Button><Button variant="outline" onClick={() => onNavigate("reports")}>Reports</Button></CardContent></Card></div>;
+  const [auditCount, setAuditCount] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setAuditCount(null);
+    api.auditEvents({ page_size: 1 }).then((result) => { if (active) setAuditCount(result.total); }).catch(() => { if (active) setAuditCount(null); });
+    return () => { active = false; };
+  }, [data.tenants[0]?.tenant_id]);
+  return <div className="space-y-5"><Header title="Organization overview" detail="Tenant administration, workforce visibility, and policy health." /><div className="grid gap-4 sm:grid-cols-4"><Metric value={data.employees.filter((item) => item.status === "active").length} label="Active employees" /><Metric value={data["job-profiles"].length} label="Job profiles" /><Metric value={data["leave-requests"].length} label="Leave requests" /><Metric value={auditCount ?? "—"} label="Audit events" /></div><Card><CardHeader><CardTitle>Administration workspace</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-3"><Button variant="outline" onClick={() => onNavigate("jobs")}>Jobs and policies</Button><Button variant="outline" onClick={() => onNavigate("directory")}>Directory</Button><Button variant="outline" onClick={() => onNavigate("reports")}>Reports</Button></CardContent></Card></div>;
 }
 
 function Shell({ user, data, loading, error, refresh, logout, onContextChange }) {
@@ -4997,7 +5010,8 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     );
   else if (page === "reports")
     content = <OrganizationReports data={data} tenant={{ ...tenant, departments: data.departments }} />;
-  else content = <Audit data={data} notify={notify} />;
+  else if (page === "audit") content = <Audit data={data} notify={notify} />;
+  else content = <Empty title="Page unavailable" detail="Choose a workspace page from the navigation." />;
   return (
     <div className="min-h-screen bg-[#fffaf2]">
       <aside
@@ -5069,7 +5083,7 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
       <div className="lg:pl-72">
         <header className="sticky top-0 z-20 flex min-w-0 h-16 items-center justify-between gap-3 border-b bg-[#fffaf2]/90 px-4 backdrop-blur sm:px-7">
           <button
-            className="lg:hidden"
+            className="grid h-11 w-11 shrink-0 place-items-center lg:hidden"
             onClick={() => setMobile(true)}
             aria-label="Open navigation"
           >
@@ -5080,15 +5094,27 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
               {tenant?.name || "Organization"}
             </p>
           </div>
-          <div className="shrink-0 text-right text-[11px] font-semibold text-muted-foreground sm:text-sm" aria-label="Current local date and time">
+          <div className="hidden shrink-0 text-right text-sm font-semibold text-muted-foreground sm:block" aria-label="Current local date and time">
             <LocalDateTime />
           </div>
           {user.actor_kind === "platform" && user.active_tenant_id && <Button variant="outline" size="sm" onClick={exitTenant}>Exit organization</Button>}
           {(isManager || isHr) && !platformGlobal && (
-            <div
-              className="flex rounded-lg border bg-white p-1"
+            <>
+            <select
               aria-label="Current scope"
+              value={scope}
+              onChange={(event) => {
+                const next = event.target.value;
+                setScope(next);
+                choose(next === "myself" ? "dashboard" : next === "team" ? "team-dashboard" : "organization");
+              }}
+              className="h-11 min-w-0 max-w-[160px] rounded-lg border bg-white px-2 text-base font-semibold sm:hidden"
             >
+              <option value="myself">Myself</option>
+              <option value="team">Team</option>
+              {isHr && <option value="organization">Organization</option>}
+            </select>
+            <div className="hidden rounded-lg border bg-white p-1 sm:flex" aria-label="Current scope">
               <button
                 aria-pressed={scope === "myself"}
                 onClick={() => {
@@ -5120,8 +5146,9 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
                 Organization
               </button>}
             </div>
+            </>
           )}
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <div className="hidden text-right sm:block">
               <p className="text-sm font-bold">{user.display_name}</p>
               <p className="text-xs text-muted-foreground">{role}</p>

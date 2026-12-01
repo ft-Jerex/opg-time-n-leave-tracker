@@ -1,4 +1,4 @@
-import type { EntityMap, LeaveOption, User } from "../domain/types";
+import type { AuditEvent, EntityMap, LeaveOption, User } from "../domain/types";
 
 export interface ProblemDetails {
   type: string;
@@ -23,6 +23,10 @@ export interface PageResult<T> {
   page: number;
   page_size: number;
   page_count: number;
+}
+
+export interface AuditPageResult extends PageResult<AuditEvent & { actor: string; target_name: string }> {
+  facets: { actions: string[]; targets: string[]; actors: Array<[string, string]> };
 }
 
 export class ApiError extends Error {
@@ -131,6 +135,8 @@ export const api = {
     }),
   platformAccess: () => request<Array<Record<string, unknown>>>('/platform/access'),
   platformAudit: () => request<Array<Record<string, unknown>>>('/platform/audit-events'),
+  auditEvents: (query: Record<string, string | number> = {}) =>
+    request<AuditPageResult>(`/audit-events?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`),
   platformSettings: () => request<Array<Record<string, unknown>>>('/platform/settings'),
   updatePlatformSettings: (tenant_id: string, settings: Record<string, unknown>, reason?: string) =>
     request<Record<string, unknown>>('/platform/settings', {
