@@ -50,6 +50,8 @@ Organization onboarding requires `INVITATION_DELIVERY_URL` and `INVITATION_BASE_
 
 Production startup fails closed unless database TLS, secure cookies, and independent JWT, CSRF, and cookie secrets are configured. Production secrets must contain at least 32 characters.
 
+The optional Recruitment Hub Time In feed is `GET /api/v1/integrations/recruitment-time-in?month=YYYY-MM`. It is fixed to tenant `opg-ta`, requires the server-side `RECRUITMENT_TIME_IN_SECRET` bearer value (at least 32 characters), and returns only active member names, day categories, and approved leave-day totals. Set the matching `TIME_IN_TRACKER_SECRET` and tracker HTTPS origin in Recruitment Hub Supabase Edge secrets; never use a browser variable or commit the secret. The feed is read-only and does not accept a tenant parameter.
+
 ## Supabase and Vercel deployment
 
 Vercel hosts the Vite application and the Express API on one origin. Supabase provides PostgreSQL only; authentication remains the application JWT/HttpOnly-cookie flow. Configure Vercel's Build Command as `npm run build` and Output Directory as `dist`. The `/api/*` rewrite is defined in `vercel.json`.
