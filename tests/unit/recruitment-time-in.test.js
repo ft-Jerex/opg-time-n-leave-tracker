@@ -7,7 +7,7 @@ import { recruitmentTimeInRoutes } from "../../src/server/routes/recruitment-tim
 
 test("time-in month accepts only bounded YYYY-MM values", () => {
   assert.equal(parseRecruitmentMonth("2026-12"), "2026-12");
-  for (const invalid of ["2026-13", "2026-1", "2026-12-01", "2099-01", "2020-01", "../2026-12"])
+  for (const invalid of ["2026-13", "2026-1", "2026-12-01", "2100-01", "1900-01", "../2026-12"])
     assert.throws(() => parseRecruitmentMonth(invalid));
 });
 

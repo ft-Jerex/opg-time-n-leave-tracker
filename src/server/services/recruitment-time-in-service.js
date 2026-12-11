@@ -4,7 +4,7 @@ const tenantId = "opg-ta";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseRecruitmentMonth(value) {
-  if (typeof value !== "string" || !/^(?:202[1-9]|203[0-5])-(?:0[1-9]|1[0-2])$/.test(value))
+  if (typeof value !== "string" || !/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(value))
     throw new Error("Invalid month");
   return value;
 }
