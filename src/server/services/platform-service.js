@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { pool, withTransaction } from "../config/database.js";
 import { HttpError } from "../views/problem-view.js";
+import { isResendConfigured, sendTenantInvitationEmail } from "./email-service.js";
 
 const id = () => crypto.randomUUID();
 const invitationToken = () => crypto.randomBytes(32).toString("base64url");
@@ -97,10 +98,22 @@ const invitationUrl = (req, token) => {
 };
 
 const deliverInvitation = async ({ req, email, organizationName, token, expiresAt }) => {
-  const endpoint = process.env.INVITATION_DELIVERY_URL;
+  const endpoint = process.env.INVITATION_DELIVERY_URL?.trim();
+  if (!endpoint && isResendConfigured()) {
+    try {
+      return await sendTenantInvitationEmail({
+        to: email,
+        organizationName,
+        inviteUrl: invitationUrl(req, token),
+        expiresAt,
+      });
+    } catch {
+      throw new HttpError(502, "Invitation Delivery Failed", "The invitation provider could not deliver the email.");
+    }
+  }
   if (!endpoint) {
     if (process.env.NODE_ENV === "production")
-      throw new HttpError(503, "Invitation Delivery Not Configured", "Configure INVITATION_DELIVERY_URL before provisioning organizations in production.");
+      throw new HttpError(503, "Invitation Delivery Not Configured", "Configure RESEND_API_KEY or INVITATION_DELIVERY_URL before provisioning organizations in production.");
     return { status: "not_configured" };
   }
   let response;

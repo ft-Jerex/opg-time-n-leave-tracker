@@ -2,14 +2,14 @@ import { cn } from "../../lib/utils";
 export const Card = ({ className, ...p }) => (
   <div
     className={cn(
-      "rounded-xl border bg-card text-card-foreground shadow-sm",
+      "rounded-[12px] border border-border bg-card text-card-foreground shadow-none",
       className,
     )}
     {...p}
   />
 );
 export const CardHeader = ({ className, ...p }) => (
-  <div className={cn("flex flex-col space-y-1.5 p-6", className)} {...p} />
+  <div className={cn("flex flex-col space-y-2 p-6", className)} {...p} />
 );
 export const CardTitle = ({ className, ...p }) => (
   <h2

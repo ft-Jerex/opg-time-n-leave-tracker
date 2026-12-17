@@ -1,27 +1,50 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Activity,
   AlertCircle,
+  ArrowRight,
+  BarChart3,
+  BellRing,
+  Briefcase,
+  Building2,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Clock3,
+  Eye,
+  EyeOff,
+  FileCheck2,
   Filter,
+  Globe,
+  KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
+  MoreHorizontal,
+  Network,
   Palmtree,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
   RefreshCw,
   Save,
+  ScrollText,
+  Search,
+  Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  UserCheck,
   UserRound,
   Users,
   X,
 } from "lucide-react";
 import { api } from "./lib/api";
-import { employeePresence, shouldConfirmEarlyClockOut, weeklyCompletedSeconds } from "./lib/attendance";
+import { employeePresence, weeklyCompletedSeconds } from "./lib/attendance";
 import {
   formatLeaveAmount,
   hasLeavePeriodEnded,
@@ -30,6 +53,7 @@ import {
 import { groupLeavePolicies } from "./lib/leave-policy-groups";
 import { normalizeSearchQuery } from "../shared/search";
 import { Button } from "./components/ui/button";
+import { Step, Stepper } from "./components/ui/stepper";
 import { UsDateField } from "./components/us-date-field";
 import {
   addLocalDays,
@@ -222,7 +246,22 @@ function Login({ onLogin }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const devQuickSignIn = async (devEmail) => {
+    setBusy(true);
+    setError("");
+    setFieldErrors({});
+    try {
+      const account = await api.devLogin(devEmail);
+      localStorage.setItem("tlt_has_session", "1");
+      onLogin(account);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const submit = async (event) => {
@@ -256,43 +295,89 @@ function Login({ onLogin }) {
     }
   };
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#fff8ed] p-5">
-      <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#ffdd9c]/60 blur-3xl" />
-      <div className="absolute -right-20 bottom-0 h-80 w-80 rounded-full bg-[#fb6c00]/15 blur-3xl" />
-      <Card className="relative w-full max-w-md border-orange-200/70 shadow-2xl shadow-orange-950/10">
-        <CardHeader className="space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary font-bold text-white">
+    <main className="grid min-h-screen w-full bg-white lg:grid-cols-[1.05fr_1fr]">
+      <section
+        aria-label="OPG Workforce overview"
+        className="relative hidden flex-col justify-between overflow-hidden bg-[#0A0A0A] p-12 text-white lg:flex lg:rounded-r-[2rem] xl:p-16"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_18%,rgba(255,191,0,0.18),transparent_58%)]" />
+        <div className="relative flex items-center gap-2.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />
+          <span className="text-xs font-bold uppercase tracking-[.18em] text-neutral-300">
+            OPG Workforce Portal
+          </span>
+        </div>
+        <div className="relative my-auto max-w-lg py-10">
+          <div className="mb-7 grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/5 shadow-inner">
+            <Clock3 className="h-7 w-7 text-accent" aria-hidden="true" />
+          </div>
+          <h2 className="text-4xl leading-tight tracking-tight text-white xl:text-5xl">
+            Every shift, leave request, and schedule in sync.
+          </h2>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300">
+            Clock in accurately, keep track of your leave balances, and coordinate team coverage from one unified workspace.
+          </p>
+          <ul className="mt-9 space-y-3 text-sm text-neutral-200">
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>Real-time attendance &amp; weekly hour summaries</span>
+            </li>
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>Instant leave balance &amp; approval tracking</span>
+            </li>
+            <li className="flex items-center gap-3">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>Team calendar visibility across departments</span>
+            </li>
+          </ul>
+        </div>
+        <p className="relative text-xs text-neutral-400">
+          Secure tenant-isolated workspace
+        </p>
+      </section>
+
+      <section className="flex min-h-screen flex-col justify-between bg-white p-6 sm:p-10 lg:p-12 xl:p-16">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary font-bold text-accent">
               TL
             </div>
             <div>
-              <p className="text-sm font-semibold text-primary">
+              <p className="text-sm font-bold leading-tight text-foreground">
                 OPG Workforce
               </p>
               <p className="text-xs text-muted-foreground">
-                Secure employee portal
+                Time &amp; Leave Tracker
               </p>
             </div>
           </div>
-          <div>
-            <h1 className="text-3xl">Welcome back</h1>
-            <CardDescription className="mt-2">
-              Sign in to manage attendance, leave, and your work profile.
-            </CardDescription>
+        </div>
+
+        <div className="mx-auto my-auto w-full max-w-md py-8">
+          <div className="text-center">
+            <h1 className="text-3xl tracking-tight text-foreground sm:text-4xl">Welcome back</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Sign in with your organization credentials to continue.
+            </p>
           </div>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={submit} noValidate>
-            <label className="block text-sm font-semibold" htmlFor="login-email">
-              Email
+
+          <form className="mt-8 space-y-5" onSubmit={submit} noValidate>
+            <div>
+              <label className="block text-sm font-semibold text-foreground" htmlFor="login-email">
+                Email
+              </label>
               <input
                 id="login-email"
+                name="email"
                 ref={emailRef}
-                aria-label="Email"
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-                autoComplete="email"
+                autoComplete="username"
+                spellCheck={false}
+                enterKeyHint="next"
                 type="email"
+                placeholder="name@company.com"
                 required
                 value={email}
                 onChange={(e) => {
@@ -300,60 +385,347 @@ function Login({ onLogin }) {
                   setFieldErrors((current) => ({ ...current, email: "" }));
                   setError("");
                 }}
-                className={`mt-2 h-11 w-full rounded-lg border bg-white px-3 outline-none focus:ring-2 ${fieldErrors.email ? "border-red-500 focus:ring-red-500" : "focus:ring-primary"}`}
+                className={`mt-1.5 h-11 w-full rounded-full border bg-white px-5 text-sm text-foreground outline-none transition focus:ring-2 ${fieldErrors.email ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
               />
-              {fieldErrors.email ? <p id="login-email-error" role="alert" className="mt-1 text-sm font-normal text-red-700">{fieldErrors.email}</p> : null}
-            </label>
-            <label className="block text-sm font-semibold" htmlFor="login-password">
-              Password
-              <input
-                id="login-password"
-                ref={passwordRef}
-                aria-label="Password"
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
-                autoComplete="current-password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setFieldErrors((current) => ({ ...current, password: "" }));
-                  setError("");
-                }}
-                className={`mt-2 h-11 w-full rounded-lg border bg-white px-3 outline-none focus:ring-2 ${fieldErrors.password ? "border-red-500 focus:ring-red-500" : "focus:ring-primary"}`}
-              />
-              {fieldErrors.password ? <p id="login-password-error" role="alert" className="mt-1 text-sm font-normal text-red-700">{fieldErrors.password}</p> : null}
-            </label>
+              {fieldErrors.email ? (
+                <p id="login-email-error" role="alert" className="mt-1.5 px-2 text-sm font-normal text-red-700">
+                  {fieldErrors.email}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-foreground" htmlFor="login-password">
+                Password
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id="login-password"
+                  name="password"
+                  ref={passwordRef}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+                  autoComplete="current-password"
+                  enterKeyHint="done"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Enter your password"
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFieldErrors((current) => ({ ...current, password: "" }));
+                    setError("");
+                  }}
+                  className={`h-11 w-full rounded-full border bg-white pl-5 pr-12 text-sm text-foreground outline-none transition focus:ring-2 ${fieldErrors.password ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-full text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <div className="mt-2 flex items-start justify-between gap-2 px-1">
+                <div className="min-w-0 flex-1">
+                  {fieldErrors.password ? (
+                    <p id="login-password-error" role="alert" className="text-sm font-normal text-red-700">
+                      {fieldErrors.password}
+                    </p>
+                  ) : null}
+                </div>
+                <a
+                  href="#/forgot-password"
+                  className="shrink-0 text-xs font-semibold text-[#B88200] no-underline transition-colors hover:text-[#8A6100]"
+                >
+                  Forgot password?
+                </a>
+              </div>
+            </div>
+
             {error && (
               <div
                 role="alert"
-                className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                className="flex gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 {error}
               </div>
             )}
-            <Button disabled={busy} className="h-11 w-full">
-              {busy ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin" /> Signing in…
-                </>
-              ) : (
-                "Sign in"
-              )}
-            </Button>
+
+            <div>
+              <Button
+                type="submit"
+                disabled={busy}
+                className="h-11 w-full rounded-full bg-[#0A0A0A] font-semibold text-white shadow-sm hover:bg-[#1F1F1F]"
+              >
+                {busy ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" /> Signing in…
+                  </>
+                ) : (
+                  <>
+                    Sign in <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+              <p className="mt-3 px-1 text-right text-xs text-muted-foreground sm:text-sm">
+                New organization?{" "}
+                <a
+                  className="font-semibold text-[#B88200] no-underline transition-colors hover:text-[#8A6100]"
+                  href="#/register"
+                >
+                  Register
+                </a>
+              </p>
+            </div>
           </form>
-          <p className="mt-5 text-center text-xs text-muted-foreground">
-            Use your organization account credentials.
+          {import.meta.env.DEV && (
+            <div className="mt-6 rounded-2xl border border-border bg-background/70 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-[.14em] text-foreground">
+                  Dev mode · Quick sign-in
+                </p>
+                <span className="rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-bold text-accent-foreground">
+                  Local only
+                </span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {[
+                  ["Admin", "admin@dev.local"],
+                  ["HR", "hr@dev.local"],
+                  ["Manager", "manager@dev.local"],
+                  ["User", "user@dev.local"],
+                  ["Read-only", "readonly@dev.local"],
+                ].map(([label, devEmail]) => (
+                  <button
+                    key={devEmail}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => devQuickSignIn(devEmail)}
+                    className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-accent/20 disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
+          <span>OPG Time &amp; Leave Tracker</span>
+          <span>Need an account? Ask your HR admin for an invite link.</span>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function ForgotPassword() {
+  const [email, setEmail] = useState("");
+  const [fieldError, setFieldError] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const emailRef = useRef(null);
+  const submit = async (event) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      setFieldError("Enter your email address.");
+      emailRef.current?.focus();
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setFieldError("Enter an email address in the format name@example.com.");
+      emailRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setFieldError("");
+    try {
+      const response = await api.forgotPassword(normalizedEmail);
+      setResult(response);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="grid min-h-screen w-full bg-white lg:grid-cols-[1.05fr_1fr]">
+      <section
+        aria-label="OPG Workforce password recovery"
+        className="relative hidden flex-col justify-between overflow-hidden bg-[#0A0A0A] p-12 text-white lg:flex xl:p-16"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_18%,rgba(255,191,0,0.18),transparent_58%)]" />
+        <div className="relative flex items-center gap-2.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />
+          <span className="text-xs font-bold uppercase tracking-[.18em] text-neutral-300">
+            OPG Workforce Portal
+          </span>
+        </div>
+        <div className="relative my-auto max-w-lg py-10">
+          <div className="mb-7 grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/5 shadow-inner">
+            <ShieldCheck className="h-7 w-7 text-accent" aria-hidden="true" />
+          </div>
+          <h2 className="text-4xl leading-tight tracking-tight text-white xl:text-5xl">
+            Recover access to your workspace safely.
+          </h2>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300">
+            Request a one-time password reset link tied to your organization account. Links expire automatically after two hours.
           </p>
-          <p className="mt-2 text-center text-sm">
-            <a className="font-semibold text-primary underline" href="#/register">
-              Register your organization
-            </a>
+        </div>
+        <p className="relative text-xs text-neutral-400">
+          Secure tenant-isolated workspace
+        </p>
+      </section>
+
+      <section className="flex min-h-screen flex-col justify-between bg-white p-6 sm:p-10 lg:p-12 xl:p-16">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary font-bold text-accent">
+              TL
+            </div>
+            <div>
+              <p className="text-sm font-bold leading-tight text-foreground">
+                OPG Workforce
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Time &amp; Leave Tracker
+              </p>
+            </div>
+          </div>
+          <a
+            className="text-sm font-semibold text-foreground underline decoration-accent decoration-2 underline-offset-4 hover:text-muted-foreground"
+            href="#/login"
+          >
+            Back to sign in
+          </a>
+        </div>
+
+        <div className="mx-auto my-auto w-full max-w-md py-8">
+          <h1 className="text-3xl tracking-tight text-foreground sm:text-4xl">
+            Forgot password
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Enter your work email and we will send a one-time reset link if an active account exists.
           </p>
-        </CardContent>
-      </Card>
+
+          {result ? (
+            <div className="mt-7 space-y-4 rounded-xl border border-border bg-background/70 p-5" role="status">
+              <div className="flex items-start gap-3">
+                {result.dev_not_found ? (
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+                )}
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {result.dev_not_found ? "Account not found in local dev" : result.dev_reset_url ? "Reset link ready" : "Check for your reset link"}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{result.message}</p>
+                </div>
+              </div>
+              {result.dev_reset_url ? (
+                <div className="space-y-2 rounded-lg border border-border bg-white p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[.14em] text-foreground">
+                    Dev mode · Direct reset link
+                  </p>
+                  <a
+                    href={result.dev_reset_url.replace(/^https?:\/\/[^/]+/, "")}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground hover:bg-accent/90"
+                  >
+                    Open reset password page <ArrowRight className="h-4 w-4" />
+                  </a>
+                </div>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  if (result.dev_not_found) {
+                    setResult(null);
+                  } else {
+                    window.location.hash = "/login";
+                  }
+                }}
+              >
+                {result.dev_not_found ? "Try another email" : "Return to sign in"}
+              </Button>
+            </div>
+          ) : (
+            <form className="mt-8 space-y-5" onSubmit={submit} noValidate>
+              <div>
+                <label className="block text-sm font-semibold text-foreground" htmlFor="forgot-email">
+                  Email
+                </label>
+                <input
+                  id="forgot-email"
+                  name="email"
+                  ref={emailRef}
+                  aria-invalid={Boolean(fieldError)}
+                  aria-describedby={fieldError ? "forgot-email-error" : undefined}
+                  autoComplete="email"
+                  spellCheck={false}
+                  enterKeyHint="send"
+                  type="email"
+                  placeholder="name@company.com"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setFieldError("");
+                    setError("");
+                  }}
+                  className={`mt-1.5 h-11 w-full rounded-lg border bg-white px-3.5 text-sm text-foreground outline-none transition focus:ring-2 ${fieldError ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
+                />
+                {fieldError ? (
+                  <p id="forgot-email-error" role="alert" className="mt-1.5 text-sm font-normal text-red-700">
+                    {fieldError}
+                  </p>
+                ) : null}
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  {error}
+                </div>
+              )}
+
+              <Button
+                type="submit"
+                disabled={busy}
+                className="h-11 w-full bg-accent font-bold text-accent-foreground shadow-sm hover:bg-accent/90"
+              >
+                {busy ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" /> Sending reset link…
+                  </>
+                ) : (
+                  <>
+                    Send reset link <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </form>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
+          <span>OPG Time &amp; Leave Tracker</span>
+          <span>Remembered your password? <a className="font-semibold text-foreground underline" href="#/login">Sign in</a></span>
+        </div>
+      </section>
     </main>
   );
 }
@@ -363,160 +735,657 @@ const registrationTenantSlug = (name) => {
   return slug.length >= 2 ? slug : `org-${slug || "workspace"}`.slice(0, 48);
 };
 
+function GlassField({
+  id,
+  label,
+  required = false,
+  type = "text",
+  value,
+  onChange,
+  error,
+  helperText,
+  placeholder,
+  autoComplete,
+  spellCheck,
+  enterKeyHint,
+  minLength,
+  rightSlot,
+}) {
+  const generatedId = useId();
+  const fieldId = id || generatedId;
+  const errorId = `${fieldId}-error`;
+  const helpId = `${fieldId}-help`;
+  const describedBy =
+    [error ? errorId : "", helperText ? helpId : ""].filter(Boolean).join(" ") || undefined;
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-neutral-100" htmlFor={fieldId}>
+        {label}
+        {required ? <span aria-hidden="true" className="ml-1 text-accent">*</span> : null}
+      </label>
+      <div className="relative mt-2">
+        <input
+          id={fieldId}
+          type={type}
+          required={required}
+          value={value}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          spellCheck={spellCheck}
+          enterKeyHint={enterKeyHint}
+          minLength={minLength}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
+          onChange={(event) => onChange(event.target.value)}
+          className={`h-11 w-full rounded-full border bg-white/10 px-5 text-sm text-white placeholder:text-neutral-400 outline-none transition focus:bg-white/[0.14] focus:ring-2 ${rightSlot ? "pr-12" : ""} ${error ? "border-red-400 focus:border-red-400 focus:ring-red-400/50" : "border-white/20 focus:border-accent focus:ring-accent/50"}`}
+        />
+        {rightSlot}
+      </div>
+      {helperText ? (
+        <p id={helpId} className="mt-1.5 px-2 text-xs text-neutral-400">
+          {helperText}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="mt-1.5 px-2 text-xs font-medium text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function TenantRegistration({ onLogin }) {
-  const [form, setForm] = useState({ tenant_id: "", name: "", timezone: "Asia/Manila", locale: "en-PH", currency: "PHP", week_start: "1", support_email: "", adminName: "", adminEmail: "", password: "", confirmPassword: "" });
+  const [step, setStep] = useState(1);
+  const [tenantIdEdited, setTenantIdEdited] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [form, setForm] = useState({
+    tenant_id: "",
+    name: "",
+    timezone: "Asia/Manila",
+    locale: "en-PH",
+    currency: "PHP",
+    week_start: "1",
+    support_email: "",
+    adminName: "",
+    adminEmail: "",
+    password: "",
+    confirmPassword: "",
+  });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const submit = async (event) => {
-    event.preventDefault();
+
+  const update = (key, value) => {
+    setForm((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "name" && !tenantIdEdited) {
+        next.tenant_id = value.trim() ? registrationTenantSlug(value) : "";
+      }
+      return next;
+    });
+    setErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
+    if (key === "name" && !tenantIdEdited) {
+      setErrors((current) => (current.tenant_id ? { ...current, tenant_id: "" } : current));
+    }
+    setError("");
+  };
+
+  const validateOrganizationStep = () => {
     const next = {};
-    if (!form.name.trim()) next.name = "Enter your organization name.";
+    const orgName = form.name.trim();
+    const tenantId = (form.tenant_id.trim() || (orgName ? registrationTenantSlug(orgName) : "")).toLowerCase();
+    if (!orgName) next.name = "Enter your organization name.";
+    if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(tenantId)) {
+      next.tenant_id = "Use 2–48 lowercase letters, numbers, or hyphens.";
+    }
+    if (!form.timezone.trim()) {
+      next.timezone = "Enter a valid IANA timezone.";
+    } else {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: form.timezone.trim() }).format();
+      } catch {
+        next.timezone = "Enter a valid IANA timezone (e.g. Asia/Manila).";
+      }
+    }
+    if (!form.locale.trim()) next.locale = "Enter a locale (e.g. en-PH).";
+    if (!form.currency.trim()) next.currency = "Enter a currency code (e.g. PHP).";
+    if (form.support_email.trim() && !/^\S+@\S+\.\S+$/.test(form.support_email.trim())) {
+      next.support_email = "Enter a valid support email address.";
+    }
+    if (Object.keys(next).length) {
+      setErrors(next);
+      setError("");
+      return false;
+    }
+    if (!form.tenant_id.trim() && tenantId) {
+      setForm((current) => ({ ...current, tenant_id: tenantId }));
+    }
+    setErrors({});
+    setError("");
+    return true;
+  };
+
+  const submitRegistration = async () => {
+    const next = {};
     if (!form.adminName.trim()) next.adminName = "Enter the initial HR administrator’s name.";
-    if (!/^\S+@\S+\.\S+$/.test(form.adminEmail.trim())) next.adminEmail = "Enter a valid administrator email address.";
+    if (!/^\S+@\S+\.\S+$/.test(form.adminEmail.trim())) {
+      next.adminEmail = "Enter a valid administrator email address.";
+    }
     if (form.password.length < 12) next.password = "Use at least 12 characters.";
     if (form.password !== form.confirmPassword) next.confirmPassword = "Passwords do not match.";
-    if (Object.keys(next).length) { setErrors(next); setError(""); return; }
-    setBusy(true); setErrors({}); setError("");
+    if (Object.keys(next).length) {
+      setErrors(next);
+      setError("");
+      return;
+    }
+    setBusy(true);
+    setErrors({});
+    setError("");
     try {
-      const account = await api.registerTenant({ tenant_id: registrationTenantSlug(form.name), name: form.name.trim(), timezone: form.timezone, locale: form.locale, currency: form.currency, week_start: Number(form.week_start), support_email: form.support_email.trim() || undefined, admin: { display_name: form.adminName.trim(), email: form.adminEmail.trim(), password: form.password } });
+      const tenantId = (form.tenant_id.trim() || registrationTenantSlug(form.name)).toLowerCase();
+      const account = await api.registerTenant({
+        tenant_id: tenantId,
+        name: form.name.trim(),
+        timezone: form.timezone.trim(),
+        locale: form.locale.trim(),
+        currency: form.currency.trim().toUpperCase(),
+        week_start: Number(form.week_start),
+        support_email: form.support_email.trim() || undefined,
+        admin: {
+          display_name: form.adminName.trim(),
+          email: form.adminEmail.trim(),
+          password: form.password,
+        },
+      });
       localStorage.setItem("tlt_has_session", "1");
       onLogin(account);
       window.location.hash = "/app/dashboard";
-    } catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
   };
-  return <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#fff8ed] p-5"><Card className="relative w-full max-w-2xl border-orange-200/70 shadow-2xl shadow-orange-950/10"><CardHeader><div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-primary font-bold text-white">TL</div><div><p className="text-sm font-semibold text-primary">OPG Workforce</p><p className="text-xs text-muted-foreground">Create your organization</p></div></div><div><h1 className="text-3xl">Register your organization</h1><CardDescription className="mt-2">Set up your organization and become its initial HR administrator.</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit} noValidate><div className="grid gap-3 sm:grid-cols-2"><Field label="Organization name" required value={form.name} error={errors.name} onChange={(value) => update("name", value)} /><Field label="Organization ID" required value={form.tenant_id} error={errors.tenant_id} helperText="Use 2–48 lowercase letters, numbers, or hyphens." onChange={(value) => update("tenant_id", value.toLowerCase())} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Timezone" required value={form.timezone} onChange={(value) => update("timezone", value)} /><Field label="Locale" required value={form.locale} onChange={(value) => update("locale", value)} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Currency" required value={form.currency} onChange={(value) => update("currency", value.toUpperCase())} /><label className="text-sm font-semibold">Week starts<select aria-label="Week starts" value={form.week_start} onChange={(event) => update("week_start", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="0">Sunday</option><option value="1">Monday</option><option value="6">Saturday</option></select></label></div><Field label="Support email (optional)" type="email" value={form.support_email} onChange={(value) => update("support_email", value)} /><div className="space-y-3 rounded-xl border bg-muted/30 p-4"><p className="font-semibold">Initial HR administrator</p><div className="grid gap-3 sm:grid-cols-2"><Field label="Full name" required value={form.adminName} error={errors.adminName} onChange={(value) => update("adminName", value)} /><Field label="Email" type="email" required value={form.adminEmail} error={errors.adminEmail} onChange={(value) => update("adminEmail", value)} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Password" type="password" required minLength="12" autoComplete="new-password" value={form.password} error={errors.password} helperText="Use at least 12 characters." onChange={(value) => update("password", value)} /><Field label="Confirm password" type="password" required minLength="12" autoComplete="new-password" value={form.confirmPassword} error={errors.confirmPassword} onChange={(value) => update("confirmPassword", value)} /></div><p className="text-xs text-muted-foreground">Your account is activated immediately with HR Manager access.</p></div>{error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}<Button className="w-full" disabled={busy}>{busy ? "Creating organization…" : "Create organization"}</Button></form><p className="mt-5 text-center text-sm text-muted-foreground">Already have an account? <a className="font-semibold text-primary underline" href="#/login">Sign in</a></p></CardContent></Card></main>;
+
+  return (
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0A0A0A] px-4 py-4 text-white sm:px-6">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(255,191,0,0.22),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_85%,rgba(255,191,0,0.09),transparent_50%)]" />
+      <section
+        aria-label="Register your organization"
+        className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-white/20 bg-white/[0.08] p-7 shadow-[0_28px_70px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-2xl sm:p-9"
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/[0.08] to-transparent" />
+        <div className="relative">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-sm font-bold text-accent-foreground shadow-sm">
+              TL
+            </div>
+            <div>
+              <p className="text-sm font-bold leading-tight text-white">OPG Workforce</p>
+              <p className="text-xs text-neutral-300">Create your organization</p>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <h1 className="text-2xl tracking-tight text-white sm:text-3xl">
+              Register your organization
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-neutral-300">
+              {step === 1
+                ? "Start by configuring your organization profile and regional defaults."
+                : "Set up the initial HR administrator account for your new workspace."}
+            </p>
+          </div>
+
+          <Stepper
+            className="mt-6"
+            step={step}
+            onStepChange={(nextStep) => {
+              setStep(nextStep);
+              setError("");
+            }}
+            onNextStep={(current) => (current === 1 ? validateOrganizationStep() : true)}
+            onFinalStepCompleted={submitRegistration}
+            busy={busy}
+            backButtonText="Back"
+            nextButtonText={
+              <>
+                Continue <ArrowRight className="h-4 w-4" />
+              </>
+            }
+            completeButtonText={
+              busy ? (
+                <>
+                  <RefreshCw className="h-4 w-4 animate-spin" /> Creating organization…
+                </>
+              ) : (
+                <>
+                  Create organization <ArrowRight className="h-4 w-4" />
+                </>
+              )
+            }
+          >
+            <Step title="Organization details">
+              <div className="space-y-5">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <GlassField
+                    id="reg-org-name"
+                    label="Organization name"
+                    required
+                    placeholder="e.g. OPG Operations"
+                    autoComplete="organization"
+                    enterKeyHint="next"
+                    value={form.name}
+                    error={errors.name}
+                    onChange={(value) => update("name", value)}
+                  />
+                  <GlassField
+                    id="reg-org-id"
+                    label="Organization ID"
+                    required
+                    placeholder="opg-operations"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.tenant_id}
+                    error={errors.tenant_id}
+                    helperText="2–48 lowercase letters, numbers, or hyphens."
+                    onChange={(value) => {
+                      setTenantIdEdited(Boolean(value.trim()));
+                      update("tenant_id", value.toLowerCase());
+                    }}
+                  />
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-3">
+                  <GlassField
+                    id="reg-timezone"
+                    label="Timezone"
+                    required
+                    placeholder="Asia/Manila"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.timezone}
+                    error={errors.timezone}
+                    onChange={(value) => update("timezone", value)}
+                  />
+                  <GlassField
+                    id="reg-locale"
+                    label="Locale"
+                    required
+                    placeholder="en-PH"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.locale}
+                    error={errors.locale}
+                    onChange={(value) => update("locale", value)}
+                  />
+                  <GlassField
+                    id="reg-currency"
+                    label="Currency"
+                    required
+                    placeholder="PHP"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.currency}
+                    error={errors.currency}
+                    onChange={(value) => update("currency", value.toUpperCase())}
+                  />
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-sm font-semibold text-neutral-100" htmlFor="reg-week-start">
+                      Week starts
+                    </label>
+                    <select
+                      id="reg-week-start"
+                      name="week_start"
+                      aria-label="Week starts"
+                      value={form.week_start}
+                      onChange={(event) => update("week_start", event.target.value)}
+                      className="glass-select mt-2 h-11 w-full rounded-full border border-white/20 bg-white/10 px-5 text-sm text-white outline-none transition hover:border-white/35 focus:border-accent focus:bg-white/[0.14] focus:ring-2 focus:ring-accent/50"
+                    >
+                      <option value="0">Sunday</option>
+                      <option value="1">Monday</option>
+                      <option value="6">Saturday</option>
+                    </select>
+                  </div>
+                  <GlassField
+                    id="reg-support-email"
+                    label="Support email (optional)"
+                    type="email"
+                    placeholder="hr@company.com"
+                    autoComplete="email"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.support_email}
+                    error={errors.support_email}
+                    onChange={(value) => update("support_email", value)}
+                  />
+                </div>
+              </div>
+            </Step>
+
+            <Step title="HR Admin details">
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-xs leading-relaxed text-neutral-300">
+                  Setting up initial HR administrator access for{" "}
+                  <span className="font-semibold text-white">{form.name.trim() || "your organization"}</span>. Your account is activated immediately with HR Manager access.
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <GlassField
+                    id="reg-admin-name"
+                    label="Full name"
+                    required
+                    placeholder="Alex Reyes"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    value={form.adminName}
+                    error={errors.adminName}
+                    onChange={(value) => update("adminName", value)}
+                  />
+                  <GlassField
+                    id="reg-admin-email"
+                    label="Email"
+                    type="email"
+                    required
+                    placeholder="admin@company.com"
+                    autoComplete="username"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={form.adminEmail}
+                    error={errors.adminEmail}
+                    onChange={(value) => update("adminEmail", value)}
+                  />
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <GlassField
+                    id="reg-password"
+                    label="Password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={12}
+                    placeholder="At least 12 characters"
+                    autoComplete="new-password"
+                    enterKeyHint="next"
+                    value={form.password}
+                    error={errors.password}
+                    helperText="Minimum 12 characters required."
+                    onChange={(value) => update("password", value)}
+                    rightSlot={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    }
+                  />
+                  <GlassField
+                    id="reg-confirm-password"
+                    label="Confirm password"
+                    type={showConfirm ? "text" : "password"}
+                    required
+                    minLength={12}
+                    placeholder="Re-enter password"
+                    autoComplete="new-password"
+                    enterKeyHint="done"
+                    value={form.confirmPassword}
+                    error={errors.confirmPassword}
+                    onChange={(value) => update("confirmPassword", value)}
+                    rightSlot={
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirm((visible) => !visible)}
+                        aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                        aria-pressed={showConfirm}
+                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    }
+                  />
+                </div>
+
+                {error ? (
+                  <div
+                    role="alert"
+                    className="flex gap-2.5 rounded-2xl border border-red-400/40 bg-red-500/15 p-3 text-sm text-red-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                ) : null}
+              </div>
+            </Step>
+          </Stepper>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-5 text-xs text-neutral-400">
+            <span>OPG Time &amp; Leave Tracker</span>
+            <span>
+              Already have an account?{" "}
+              <a
+                className="font-semibold text-accent no-underline transition-colors hover:text-accent/80"
+                href="#/login"
+              >
+                Sign in
+              </a>
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }
 
 function Loading() {
   return (
-    <section
-      aria-labelledby="workspace-loading"
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-    >
+    <section aria-labelledby="workspace-loading" className="space-y-6">
       <h1 id="workspace-loading" className="sr-only">
         Loading workspace
       </h1>
-      {Array.from({ length: 4 }, (_, index) => (
-        <div
-          key={index}
-          className="h-32 animate-pulse rounded-xl border bg-white/60"
-        />
-      ))}
+      <div className="space-y-2">
+        <div className="h-8 w-48 animate-pulse rounded-[8px] bg-[#1A1A1A]" />
+        <div className="h-4 w-72 animate-pulse rounded-[8px] bg-[#171717]" />
+      </div>
+      <div className="h-64 animate-pulse rounded-[12px] border border-[#262626] bg-[#121212]" />
     </section>
   );
 }
 function ErrorState({ message, retry }) {
   return (
-    <Card className="border-red-200 bg-red-50">
-      <CardContent className="flex flex-col items-start gap-3 pt-6 sm:flex-row sm:items-center">
-        <AlertCircle className="h-5 w-5 text-red-700" />
+    <Card className="rounded-[12px] border-[#5C2323] !bg-[#1A1010]">
+      <CardContent className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center">
+        <AlertCircle className="h-5 w-5 shrink-0 text-[#FCA5A5]" aria-hidden="true" />
         <div className="flex-1">
-          <h1 className="font-bold text-red-900">
+          <h1 className="font-semibold text-[#FEE2E2]">
             We couldn’t load this workspace
           </h1>
-          <p className="text-sm text-red-800">{message}</p>
+          <p className="mt-1 text-sm text-[#FECACA]">{message}</p>
         </div>
-        <Button variant="outline" onClick={retry}>
-          <RefreshCw className="h-4 w-4" />
+        <Button variant="secondary" onClick={retry}>
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Retry
         </Button>
       </CardContent>
     </Card>
   );
 }
-function Empty({ title, detail }) {
+function Empty({ title, detail, action, className = "" }) {
   return (
-    <div className="rounded-xl border border-dashed bg-white/60 px-6 py-12 text-center">
-      <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-emerald-600" />
-      <p className="font-bold">{title}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+    <div className={`rounded-[12px] border border-[#262626] bg-[#121212] px-6 py-12 text-center ${className}`}>
+      <p className="text-base font-semibold text-white">{title}</p>
+      <p className="mt-2 text-sm text-[#B3B3B3]">{detail}</p>
+      {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
     </div>
   );
 }
-function Status({ value }) {
-  const tone =
-    value === "approved" ||
-    value === "complete" ||
-    value === "closed" ||
-    value === "resolved"
-      ? "bg-emerald-100 text-emerald-800"
-      : value === "rejected" || value === "critical"
-        ? "bg-red-100 text-red-800"
-        : "bg-amber-100 text-amber-900";
+function Status({ value, minimal = false }) {
+  const normalized = String(value || "").toLowerCase();
+  const isPositive =
+    normalized === "active" ||
+    normalized === "approved" ||
+    normalized === "complete" ||
+    normalized === "closed" ||
+    normalized === "resolved" ||
+    normalized === "accepted";
+  const isNegative =
+    normalized === "suspended" ||
+    normalized === "inactive" ||
+    normalized === "rejected" ||
+    normalized === "critical" ||
+    normalized === "expired";
+
+  if (minimal) {
+    const dotTone = isPositive
+      ? "bg-[#34D399]"
+      : isNegative
+        ? "bg-[#F87171]"
+        : "bg-[#FBBF24]";
+    const textTone = isPositive
+      ? "text-[#6EE7B7]"
+      : isNegative
+        ? "text-[#FCA5A5]"
+        : "text-[#FDE68A]";
+    return (
+      <span className={`inline-flex items-center gap-2 text-xs font-semibold ${textTone}`}>
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotTone}`} />
+        {human(value)}
+      </span>
+    );
+  }
+
+  const tone = isPositive
+    ? "border border-[#1E5338] bg-[#0E291C] text-[#6EE7B7]"
+    : isNegative
+      ? "border border-[#612328] bg-[#2C1215] text-[#FCA5A5]"
+      : "border border-[#594414] bg-[#29200A] text-[#FDE68A]";
   return (
     <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${tone}`}
     >
       {human(value)}
     </span>
   );
 }
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
   const dialogRef = useRef(null);
   const titleId = useId();
-  const returnFocusRef = useRef(null);
   const closeRef = useRef(close);
+  const ignoreNextCloseRef = useRef(false);
   closeRef.current = close;
   useEffect(() => {
-    returnFocusRef.current = document.activeElement;
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
-    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"])";
-    const firstField = dialog.querySelector("form input:not([disabled]), form select:not([disabled]), form textarea:not([disabled])");
-    (firstField || dialog.querySelector(focusableSelector))?.focus();
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRef.current();
+    ignoreNextCloseRef.current = false;
+    if (!dialog.open) dialog.showModal();
+    const handleClose = () => {
+      if (ignoreNextCloseRef.current) {
+        ignoreNextCloseRef.current = false;
         return;
       }
-      if (event.key !== "Tab") return;
-      const focusable = [...dialog.querySelectorAll(focusableSelector)].filter((element) => element.offsetParent !== null);
-      if (!focusable.length) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (!dialog.open) closeRef.current();
     };
-    dialog.addEventListener("keydown", handleKeyDown);
+    dialog.addEventListener("close", handleClose);
+    let cleanupClosedBy = undefined;
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const isOutside = (event) => {
+        const rect = dialog.getBoundingClientRect();
+        return (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        );
+      };
+      let pressedOutside = false;
+      const onPointerDown = (event) => {
+        pressedOutside = isOutside(event);
+      };
+      const onPointerUp = (event) => {
+        if (pressedOutside && isOutside(event)) dialog.close();
+        pressedOutside = false;
+      };
+      dialog.addEventListener("pointerdown", onPointerDown);
+      dialog.addEventListener("pointerup", onPointerUp);
+      cleanupClosedBy = () => {
+        dialog.removeEventListener("pointerdown", onPointerDown);
+        dialog.removeEventListener("pointerup", onPointerUp);
+      };
+    }
     return () => {
-      dialog.removeEventListener("keydown", handleKeyDown);
-      if (returnFocusRef.current instanceof HTMLElement) returnFocusRef.current.focus();
+      dialog.removeEventListener("close", handleClose);
+      cleanupClosedBy?.();
+      if (dialog.open) {
+        ignoreNextCloseRef.current = true;
+        dialog.close();
+      }
     };
   }, []);
   return (
-    <div
+    <dialog
       ref={dialogRef}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
-      role="dialog"
-      aria-modal="true"
       aria-labelledby={titleId}
+      closedby="any"
+      className={`glass-surface !m-auto max-h-[94dvh] w-[calc(100%-2rem)] ${maxWidth} overflow-y-auto rounded-[20px] border p-0 text-white`}
     >
-      <Card className="max-h-[90vh] w-full max-w-lg overflow-auto shadow-2xl">
-        <CardHeader className="flex-row items-center justify-between">
-          <CardTitle id={titleId}>{title}</CardTitle>
-          <Button
-            aria-label="Close dialog"
-            variant="ghost"
-            size="icon"
-            onClick={close}
-          >
-            <X className="h-5 w-5" />
-          </Button>
-        </CardHeader>
-        <CardContent>{children}</CardContent>
-      </Card>
+      <div className="flex items-center justify-between gap-4 border-b border-white/10 px-6 py-4 sm:px-8">
+        <h1 id={titleId} className="text-lg font-semibold tracking-tight text-white">
+          {title}
+        </h1>
+        <Button
+          aria-label="Close dialog"
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={close}
+          className="text-[#D4D4D4] hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="p-6 sm:px-8 sm:py-6">{children}</div>
+    </dialog>
+  );
+}
+
+function Toast({ toast }) {
+  const ref = useRef(null);
+  const supportsPopover =
+    typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !toast || !supportsPopover) return undefined;
+    try {
+      element.showPopover();
+    } catch {
+      // Fall back to standard fixed z-index overlay if top-layer promotion is unavailable.
+    }
+    return () => {
+      try {
+        if (element.matches(":popover-open")) element.hidePopover();
+      } catch {
+        // Ignore teardown when element is already closed or detached.
+      }
+    };
+  }, [toast, supportsPopover]);
+  if (!toast) return null;
+  return (
+    <div
+      ref={ref}
+      {...(supportsPopover ? { popover: "manual" } : {})}
+      role={toast.type === "error" ? "alert" : "status"}
+      className={`fixed bottom-6 right-6 left-auto top-auto z-[60] m-0 max-w-sm rounded-[20px] border px-4 py-3 text-sm font-medium ${toast.type === "error" ? "border-[#7F1D1D] bg-[#2C1215] text-[#FEE2E2] shadow-xl" : "glass-surface text-white"}`}
+    >
+      {toast.message}
     </div>
   );
 }
@@ -573,22 +1442,22 @@ function WorkWeekDatePicker({ value, onChange }) {
     <div className="relative" ref={containerRef}>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((current) => !current)}
       >
-        <CalendarDays className="h-4 w-4" />
-        {selectedDateLabel}
+        <CalendarDays className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
+        <span className="tabular-nums">{selectedDateLabel}</span>
       </Button>
       {open && (
         <div
-          className="absolute left-1/2 z-20 mt-2 w-[19rem] -translate-x-1/2 rounded-xl border bg-white p-3 text-foreground shadow-xl"
+          className="glass-surface menu-enter-down absolute right-0 z-30 mt-2 w-[19rem] rounded-[20px] border p-4 text-white"
           role="dialog"
           aria-label="Choose a work week"
         >
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between">
             <Button
               type="button"
               variant="ghost"
@@ -600,9 +1469,9 @@ function WorkWeekDatePicker({ value, onChange }) {
                 )
               }
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
-            <b className="text-sm">{monthLabel}</b>
+            <b className="text-sm font-semibold text-white">{monthLabel}</b>
             <Button
               type="button"
               variant="ghost"
@@ -614,13 +1483,13 @@ function WorkWeekDatePicker({ value, onChange }) {
                 )
               }
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
           <div className="grid grid-cols-7 gap-1">
             {weekdayLabels(1).map((day) => (
               <span
-                className="py-1 text-center text-[11px] font-semibold text-muted-foreground"
+                className="py-1 text-center text-xs font-medium text-[#A3A3A3]"
                 key={day}
               >
                 {day}
@@ -643,12 +1512,12 @@ function WorkWeekDatePicker({ value, onChange }) {
                       ? `${date(localDate)}, weekend unavailable`
                       : `Select the week containing ${date(localDate)}`
                   }
-                  className={`h-9 rounded-md text-sm transition-colors ${
+                  className={`h-8 rounded-[8px] text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     weekend
-                      ? "cursor-not-allowed text-muted-foreground/35"
+                      ? "cursor-not-allowed text-[#6E6E6E]"
                       : inSelectedWeek
-                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                        : "hover:bg-muted"
+                        ? "bg-[#2A2A2A] font-semibold text-white hover:bg-[#333333]"
+                        : "text-[#E5E5E5] hover:bg-white/10 hover:text-white"
                   }`}
                   key={localDate}
                   onClick={() => {
@@ -661,7 +1530,7 @@ function WorkWeekDatePicker({ value, onChange }) {
               );
             })}
           </div>
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          <p className="mt-3 text-center text-xs text-[#A3A3A3]">
             Saturdays and Sundays are unavailable.
           </p>
         </div>
@@ -669,6 +1538,20 @@ function WorkWeekDatePicker({ value, onChange }) {
     </div>
   );
 }
+
+const formatHoursMins = (mins) => {
+  const total = Math.max(0, Math.round(Number(mins) || 0));
+  const hours = Math.floor(total / 60);
+  const remaining = total % 60;
+  return `${hours}h ${String(remaining).padStart(2, "0")}m`;
+};
+
+const leaveCadenceLabel = (option) => {
+  const type = option?.accrual_rule?.reset_frequency || option?.accrual_rule?.type;
+  if (type === "monthly") return "Balance per month";
+  if (type === "annual" || type === "annually") return "Balance per year";
+  return option?.period ? `Balance · ${option.period}` : "Balance per month";
+};
 
 function WeeklyRecordedHours({ data, employee, tenant }) {
   const timeZone = tenant?.timezone || "UTC";
@@ -740,6 +1623,52 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
     standardDailyMins: jobProfile?.standard_daily_mins,
     isOvertimeEligible: Boolean(jobProfile?.is_ot_eligible),
   });
+
+  const sessionsByDate = useMemo(() => {
+    const map = new Map();
+    const dateFormatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    for (const session of data["attendance-sessions"] || []) {
+      if (session.employee_id !== employeeId || !session.clock_in_at) continue;
+      const localDate = dateFormatter.format(new Date(session.clock_in_at)).replaceAll("/", "-");
+      if (localDate < from || localDate > to) continue;
+      const current = map.get(localDate) || {
+        firstIn: session.clock_in_at,
+        lastOut: session.clock_out_at || null,
+        hasOpen: session.status === "open",
+      };
+      if (new Date(session.clock_in_at) < new Date(current.firstIn)) {
+        current.firstIn = session.clock_in_at;
+      }
+      if (session.clock_out_at && (!current.lastOut || new Date(session.clock_out_at) > new Date(current.lastOut))) {
+        current.lastOut = session.clock_out_at;
+      }
+      if (session.status === "open") current.hasOpen = true;
+      map.set(localDate, current);
+    }
+    return map;
+  }, [data, employeeId, from, to, timeZone]);
+
+  const summaryByDate = useMemo(() => {
+    const map = new Map();
+    for (const row of summaries || []) {
+      if (row.employee_id === employeeId) map.set(row.local_date, row);
+    }
+    return map;
+  }, [summaries, employeeId]);
+
+  const recordedDays = useMemo(
+    () =>
+      [...weekly.days]
+        .filter((day) => day.seconds > 0 || sessionsByDate.has(day.localDate))
+        .reverse(),
+    [weekly.days, sessionsByDate],
+  );
+
   const dayLabel = (localDate) =>
     new Intl.DateTimeFormat("en", {
       weekday: "short",
@@ -748,78 +1677,95 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
       timeZone: "UTC",
     }).format(new Date(`${localDate}T00:00:00Z`));
 
+  const timeLabel = (iso) =>
+    new Intl.DateTimeFormat("en", {
+      timeStyle: "short",
+      timeZone,
+    }).format(new Date(iso));
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <CardTitle>Recorded hours</CardTitle>
-            <CardDescription>
-              Completed hours from Monday through Friday. Open timer time is not included.
-            </CardDescription>
-          </div>
-          {loadingKey === weekKey && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Loading
+    <section aria-labelledby="recorded-hours-title" className="flex h-full flex-col gap-3">
+      <div className="flex min-h-[32px] flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 id="recorded-hours-title" className="text-base font-semibold text-white">
+            Recorded hours
+          </h2>
+          <span className="text-xs text-[#A8A8A8] tabular-nums">
+            · Weekly total{" "}
+            <span className="font-mono font-semibold text-white">
+              {formatDuration(weekly.totalSeconds)}
             </span>
-          )}
+            {loadingKey === weekKey ? " · Updating…" : ""}
+          </span>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-xl border bg-muted/25 p-3">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="icon"
             aria-label="Previous week"
             onClick={() => setSelectedDate((current) => addLocalDays(current, -7))}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
-          <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-            <p className="text-base font-bold sm:text-lg">{workWeekLabel(selectedDate)}</p>
-            <WorkWeekDatePicker value={selectedDate} onChange={setSelectedDate} />
-          </div>
+          <WorkWeekDatePicker value={selectedDate} onChange={setSelectedDate} />
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="icon"
             aria-label="Next week"
             onClick={() => setSelectedDate((current) => addLocalDays(current, 7))}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
-          <div className="flex min-w-[12rem] flex-col justify-center rounded-xl bg-[#3b160d] p-5 text-white">
-            <p className="text-xs font-bold uppercase tracking-[.14em] text-orange-200">
-              Weekly total
-            </p>
-            <p className="mt-1 font-mono text-3xl font-extrabold">
-              {formatDuration(weekly.totalSeconds)}
-            </p>
-          </div>
-          <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-5">
-            {weekly.days.map((day) => (
-              <div className="rounded-xl border p-3" key={day.localDate}>
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {dayLabel(day.localDate)}
-                </p>
-                <p className="mt-1 font-mono text-lg font-bold">
-                  {formatDuration(day.seconds)}
-                </p>
-              </div>
-            ))}
+      </div>
+
+      {recordedDays.length ? (
+        <div className="overflow-y-auto rounded-[12px] border border-[#262626] bg-[#121212] lg:h-[272px]">
+          <div
+            className={`divide-y divide-[#1F1F1F] ${recordedDays.length < 5 ? "border-b border-[#1F1F1F]" : ""}`}
+          >
+            {recordedDays.map((day) => {
+              const sessionInfo = sessionsByDate.get(day.localDate);
+              const summary = summaryByDate.get(day.localDate);
+              const timeRange = sessionInfo
+                ? `${timeLabel(sessionInfo.firstIn)} – ${sessionInfo.hasOpen ? "Clocked in" : sessionInfo.lastOut ? timeLabel(sessionInfo.lastOut) : "Completed"}`
+                : summary?.status
+                  ? `${human(summary.status)} workday`
+                  : "Recorded";
+              return (
+                <div
+                  key={day.localDate}
+                  className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white">{dayLabel(day.localDate)}</p>
+                    <p className="text-xs text-[#A3A3A3] tabular-nums">{timeRange}</p>
+                  </div>
+                  <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-white">
+                    {formatDuration(day.seconds)}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
-        {loadError && (
-          <p className="flex items-center gap-2 text-sm text-amber-700" role="status">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {loadError} Showing the attendance records already loaded on this page.
-          </p>
-        )}
-      </CardContent>
-    </Card>
+      ) : (
+        <Empty
+          className="flex flex-col items-center justify-center lg:h-[272px]"
+          title="No timed-in days this week"
+          detail={`Clock in to start logging hours for ${workWeekLabel(selectedDate)}.`}
+        />
+      )}
+
+      {loadError && (
+        <p className="flex items-center gap-2 text-sm text-[#FDE68A]" role="status">
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {loadError} Showing the attendance records already loaded on this page.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -879,6 +1825,21 @@ function Dashboard({
           .replaceAll("/", "-") === today,
     )
     .reduce((sum, item) => sum + sessionSeconds(item), 0);
+  const hasClosedToday = data["attendance-sessions"].some(
+    (item) =>
+      item.employee_id === employee?.employee_id &&
+      item.status === "closed" &&
+      Boolean(item.clock_out_at) &&
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: tenant?.timezone || "UTC",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+        .format(new Date(item.clock_in_at))
+        .replaceAll("/", "-") === today,
+  );
+  const canResumeToday = !open && (hasClosedToday || todayMinutes > 0);
   const jobProfile = data["job-profile"];
   const dailyLimitMins = jobProfile?.standard_daily_mins === null || jobProfile?.standard_daily_mins === undefined
     ? null
@@ -890,161 +1851,393 @@ function Dashboard({
     : Math.min(uncappedTodaySeconds, Math.max(0, dailyLimitMins) * 60);
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-gradient-to-br from-[#3b160d] to-[#8c2414] p-6 text-white shadow-xl sm:p-8">
-        <p className="text-sm font-bold uppercase tracking-[.18em] text-orange-200">
-          Today’s workspace
-        </p>
-        <div className="mt-3 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+      <div className="rounded-[12px] border border-[#262626] bg-[#121212] p-6 text-white">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-3xl sm:text-4xl">Make your time count.</h1>
-            <p className="mt-2 max-w-xl text-orange-50/80">
+            <h1 className="text-2xl font-bold tracking-tight text-white">Make your time count.</h1>
+            <p className="mt-2 text-sm text-[#B3B3B3]">
               Clock your work, review exceptions, and keep leave plans moving.
             </p>
             <div
-              className="mt-4 flex flex-wrap items-center gap-3"
+              className="mt-4 flex flex-wrap items-center gap-4"
               aria-live="polite"
             >
               <div
-                className="rounded-xl border border-white/20 bg-black/15 px-4 py-2"
+                className="rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-4 py-2"
                 aria-label={`Live work timer ${formatDuration(elapsedSeconds)}`}
               >
-                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-orange-200">
-                  Live timer
-                </p>
-                <p className="font-mono text-2xl font-extrabold tracking-tight">
+                <p className="text-xs font-medium text-[#A8A8A8]">Live timer</p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-tight tabular-nums text-white">
                   {formatDuration(elapsedSeconds)}
                 </p>
               </div>
-              <p className="text-sm font-semibold text-orange-100">
-              Today: {formatDuration(todaySeconds)}
-              {open
-                ? ` · active since ${new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: tenant?.timezone || "UTC" }).format(new Date(open.clock_in_at))}`
-                : " · currently clocked out"}
-              {dailyLimitMins !== null
-                ? ` · daily limit ${formatDuration(dailyLimitMins * 60)}`
-                : ""}
+              <p className="text-sm font-medium text-[#D4D4D4] tabular-nums">
+                Today: {formatDuration(todaySeconds)}
+                {open
+                  ? ` · Active since ${new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: tenant?.timezone || "UTC" }).format(new Date(open.clock_in_at))}`
+                  : " · Currently clocked out"}
+                {dailyLimitMins !== null
+                  ? ` · Daily limit ${formatDuration(dailyLimitMins * 60)}`
+                  : ""}
               </p>
             </div>
           </div>
           {canClock && (
             <Button
               disabled={busy}
-              onClick={() => {
-                if (
-                  open &&
-                  shouldConfirmEarlyClockOut(uncappedTodaySeconds, dailyLimitMins) &&
-                  !window.confirm(
-                    `You've worked ${formatDuration(uncappedTodaySeconds)} today, below your daily limit of ${formatDuration(dailyLimitMins * 60)}. Clock out anyway?`,
-                  )
-                ) return;
-                onClock();
-              }}
-              className="h-12 bg-white text-[#6d1e12] hover:bg-orange-50"
+              onClick={onClock}
+              className="shrink-0"
             >
               {busy ? (
-                <RefreshCw className="h-4 w-4 animate-spin" />
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : canResumeToday ? (
+                <PlayCircle className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <Clock3 className="h-4 w-4" />
+                <Clock3 className="h-4 w-4" aria-hidden="true" />
               )}
               {open
                 ? `Clock out · ${formatDuration(elapsedSeconds)}`
-                : "Clock in"}
+                : canResumeToday
+                  ? "Resume"
+                  : "Clock in"}
             </Button>
           )}
         </div>
       </div>
+
       <div className="grid gap-4 sm:grid-cols-3">
         {[
-          [leaveOptions.length, "Leave types available"],
+          [
+            leaveOptions.length,
+            leaveOptions.length === 1 ? "Leave type available" : "Leave types available",
+          ],
           [
             requests.filter((r) => r.status === "pending").length,
-            "Pending requests",
+            requests.filter((r) => r.status === "pending").length === 1
+              ? "Pending request"
+              : "Pending requests",
           ],
           [
             summaries.filter(
               (s) => !["complete", "leave", "holiday"].includes(s.status),
             ).length,
-            "Attendance exceptions",
+            summaries.filter(
+              (s) => !["complete", "leave", "holiday"].includes(s.status),
+            ).length === 1
+              ? "Attendance exception"
+              : "Attendance exceptions",
           ],
         ].map(([value, label]) => (
           <Card key={label}>
-            <CardContent className="pt-6">
-              <p className="text-3xl font-extrabold">{value}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+            <CardContent className="p-6">
+              <p className="text-3xl font-bold tabular-nums text-white">{value}</p>
+              <p className="mt-2 text-sm text-[#B3B3B3]">{label}</p>
             </CardContent>
           </Card>
         ))}
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Your leave balances</CardTitle>
-          <CardDescription>Leave types assigned to your current job.</CardDescription>
-        </CardHeader>
-        <CardContent>
+
+      <div className="grid items-stretch gap-6 lg:grid-cols-12">
+        <div className="flex flex-col lg:col-span-8">
+          <WeeklyRecordedHours data={data} employee={employee} tenant={tenant} />
+        </div>
+
+        <section aria-labelledby="leave-balances-title" className="flex h-full flex-col gap-3 lg:col-span-4">
+          <div className="flex min-h-[32px] items-center justify-between gap-2">
+            <h2 id="leave-balances-title" className="text-base font-semibold text-white">
+              Leave balances
+            </h2>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => onNavigate("leave")}
+            >
+              Request leave
+            </Button>
+          </div>
           {leaveOptions.length ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:h-[272px] lg:grid-cols-1 lg:auto-rows-fr">
               {leaveOptions.map((option) => (
                 <button
                   key={option.policy_id}
                   type="button"
                   onClick={() => onNavigate("leave")}
-                  className="rounded-xl border p-4 text-left transition-colors hover:border-primary hover:bg-orange-50"
+                  className="flex w-full flex-col justify-between rounded-[12px] border border-[#262626] bg-[#121212] p-4 text-left transition-colors hover:border-[#3D3D3D] hover:bg-[#171717] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <p className="text-sm font-bold text-primary">{option.name}</p>
-                  <p className="mt-1 text-2xl font-extrabold">
-                    {formatLeaveAmount(option.remaining)}{" "}
-                    <span className="text-sm font-medium">{option.unit} remaining</span>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-white">{option.name}</p>
+                      <span className="text-xs font-medium text-[#A8A8A8]">
+                        {leaveCadenceLabel(option)}
+                      </span>
+                    </div>
+                    <p className="mt-2 flex items-baseline gap-2">
+                      <span className="text-2xl font-bold tracking-tight tabular-nums text-white">
+                        {formatLeaveAmount(option.remaining)}
+                      </span>
+                      <span className="text-xs text-[#B3B3B3]">
+                        {option.unit} remaining
+                      </span>
+                    </p>
+                  </div>
+                  <p className="mt-2 border-t border-[#222222] pt-2 text-xs text-[#A8A8A8] tabular-nums">
+                    {formatLeaveAmount(option.available)} available · {formatLeaveAmount(option.pending)} pending
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {formatLeaveAmount(option.pending)} pending · {formatLeaveAmount(option.available)} available
-                  </p>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Empty title="No leave policies assigned" detail="Your current job has no active leave mappings." />
-          )}
-        </CardContent>
-      </Card>
-      <WeeklyRecordedHours data={data} employee={employee} tenant={tenant} />
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent attendance</CardTitle>
-          <CardDescription>Your latest recorded workdays.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {summaries.length ? (
-            <div className="divide-y">
-              {recentSummaries.slice(0, 5).map((item) => (
-                <button
-                  onClick={() => onNavigate("attendance")}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-primary"
-                  key={item.summary_id}
-                >
-                  <span>
-                    <b>{date(item.local_date)}</b>
-                    <small className="block text-muted-foreground">
-                      {item.worked_mins} minutes worked
-                    </small>
-                  </span>
-                  <Status value={item.status} />
                 </button>
               ))}
             </div>
           ) : (
             <Empty
-              title="No attendance yet"
-              detail="Clock in to begin your attendance history."
+              className="flex flex-1 flex-col items-center justify-center"
+              title="No leave policies assigned"
+              detail="Your current job has no active leave mappings."
             />
           )}
-        </CardContent>
-      </Card>
+        </section>
+      </div>
+
+      <section aria-labelledby="recent-attendance-title" className="space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="recent-attendance-title" className="text-base font-semibold text-white">
+            Recent attendance
+          </h2>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => onNavigate("attendance")}
+          >
+            View all
+          </Button>
+        </div>
+        {summaries.length ? (
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Recent attendance"
+            className="overflow-x-auto rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Date
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Worked
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Scheduled
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Overtime
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1F1F1F]">
+                {recentSummaries.slice(0, 7).map((item) => (
+                  <tr
+                    key={item.summary_id}
+                    className="transition-colors hover:bg-[#171717]"
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("attendance")}
+                        className="rounded-[4px] text-left font-semibold text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {date(item.local_date)}
+                      </button>
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#E5E5E5]">
+                      {formatHoursMins(item.worked_mins)}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#B3B3B3]">
+                      {formatHoursMins(item.scheduled_mins)}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#B3B3B3]">
+                      {Number(item.overtime_mins) > 0
+                        ? formatHoursMins(item.overtime_mins)
+                        : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <Status value={item.status} minimal />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty
+            title="No attendance yet"
+            detail="Clock in to begin your attendance history."
+          />
+        )}
+      </section>
     </div>
   );
 }
 
-function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvertime, tenant }) {
-  const [modal, setModal] = useState(false);
+function MonthlyCalendar({
+  ariaLabel,
+  calendarDate,
+  monthOffset,
+  onPrevMonth,
+  onNextMonth,
+  onToday,
+  weekStart,
+  todayKey,
+  legend = [],
+  renderDay,
+}) {
+  const year = calendarDate.getFullYear();
+  const month = calendarDate.getMonth();
+  const calendarKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const { daysInMonth, leadingDays } = monthGrid(year, month, weekStart);
+  const trailingDays = (7 - ((leadingDays + daysInMonth) % 7)) % 7;
+  const prevMonthDays = new Date(year, month, 0).getDate();
+  const weekdays = weekdayLabels(weekStart);
+  const monthLabel = calendarDate.toLocaleDateString("en", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <div className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242424] bg-[#171717] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <h3 className="text-base font-semibold tracking-tight text-white tabular-nums">
+            {monthLabel}
+          </h3>
+          {legend.length ? (
+            <div className="hidden items-center gap-4 sm:flex">
+              {legend.map(([label, dotClass]) => (
+                <span key={label} className="inline-flex items-center gap-2 text-xs text-[#A8A8A8]">
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotClass}`} />
+                  {label}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            aria-label="Previous month"
+            onClick={onPrevMonth}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={monthOffset === 0}
+            onClick={onToday}
+          >
+            Today
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            aria-label="Next month"
+            onClick={onNextMonth}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      <div
+        role="region"
+        aria-label={ariaLabel || `${monthLabel} calendar`}
+        className="overflow-x-auto"
+      >
+        <div className="min-w-[680px]">
+          <div className="grid grid-cols-7 border-b border-[#222222] bg-[#151515]">
+            {weekdays.map((day) => (
+              <div
+                key={day}
+                className="px-3 py-2 text-xs font-semibold text-[#A8A8A8]"
+              >
+                {day}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-[1px] bg-[#222222]">
+            {Array.from({ length: leadingDays }, (_, index) => (
+              <div
+                key={`lead-${index}`}
+                aria-hidden="true"
+                className="min-h-[104px] bg-[#0C0C0C] p-3"
+              >
+                <span className="text-xs font-medium tabular-nums text-[#666666]">
+                  {prevMonthDays - leadingDays + 1 + index}
+                </span>
+              </div>
+            ))}
+            {Array.from({ length: daysInMonth }, (_, index) => {
+              const dayNum = index + 1;
+              const localDate = `${calendarKey}-${String(dayNum).padStart(2, "0")}`;
+              const weekend = isWeekendDate(localDate);
+              const isToday = localDate === todayKey;
+              return (
+                <div
+                  key={localDate}
+                  className={`flex min-h-[104px] flex-col justify-between p-3 transition-colors ${
+                    weekend ? "bg-[#0E0E0E]" : "bg-[#121212] hover:bg-[#161616]"
+                  }`}
+                >
+                  {renderDay({ localDate, dayNum, isToday, weekend })}
+                </div>
+              );
+            })}
+            {Array.from({ length: trailingDays }, (_, index) => (
+              <div
+                key={`trail-${index}`}
+                aria-hidden="true"
+                className="min-h-[104px] bg-[#0C0C0C] p-3"
+              >
+                <span className="text-xs font-medium tabular-nums text-[#666666]">
+                  {index + 1}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Attendance({
+  data,
+  employee,
+  refresh,
+  notify,
+  canWrite,
+  canRequestOvertime,
+  tenant,
+  embedded = false,
+  correctionModalOpen,
+  onCorrectionModalChange,
+  overtimeModalOpen,
+  onOvertimeModalChange,
+}) {
+  const [internalModal, setInternalModal] = useState(false);
+  const modal = correctionModalOpen ?? internalModal;
+  const setModal = onCorrectionModalChange ?? setInternalModal;
+  const [internalOvertimeModal, setInternalOvertimeModal] = useState(false);
+  const otModal = overtimeModalOpen ?? internalOvertimeModal;
+  const setOtModal = onOvertimeModalChange ?? setInternalOvertimeModal;
   const [view, setView] = useState("calendar");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -1054,8 +2247,10 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
   const [busy, setBusy] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const formRef = useRef(null);
+  const timeZone = tenant?.timezone || "UTC";
+  const todayKey = localDateForTimeZone(timeZone);
   const [form, setForm] = useState({
-    local_date: new Date().toISOString().slice(0, 10),
+    local_date: todayKey,
     start: "09:00",
     end: "17:00",
     reason: "",
@@ -1113,9 +2308,9 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
       );
       notify("Attendance adjustment submitted.");
       setModal(false);
-      await refresh();
+      await refresh({ background: true });
     } catch (e) {
-      if (e.status === 409) await refresh();
+      if (e.status === 409) await refresh({ background: true });
       setFormErrors({ form: e.message });
       notify(e.message, "error");
     } finally {
@@ -1131,7 +2326,7 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
         item.version,
       );
       notify("Attendance correction withdrawn.");
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     }
@@ -1139,113 +2334,405 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
   const summaries = data["attendance-summaries"]
     .filter((item) => item.employee_id === employee?.employee_id)
     .filter((item) => statusFilter === "all" || item.status === statusFilter)
-    .filter((item) => `${item.local_date} ${item.status} ${item.exception_codes?.join(" ") || ""}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((item) =>
+      `${item.local_date} ${item.status} ${item.exception_codes?.join(" ") || ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    )
     .sort((left, right) => right.local_date.localeCompare(left.local_date));
   const personalAdjustments = data["attendance-adjustments"].filter(
     (item) => item.employee_id === employee?.employee_id,
   );
+  const sessionsByDate = useMemo(() => {
+    const map = new Map();
+    const dateFormatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    for (const session of data["attendance-sessions"] || []) {
+      if (session.employee_id !== employee?.employee_id || !session.clock_in_at) continue;
+      const localDate = dateFormatter.format(new Date(session.clock_in_at)).replaceAll("/", "-");
+      const current = map.get(localDate) || {
+        firstIn: session.clock_in_at,
+        lastOut: session.clock_out_at || null,
+        hasOpen: session.status === "open",
+      };
+      if (new Date(session.clock_in_at) < new Date(current.firstIn)) {
+        current.firstIn = session.clock_in_at;
+      }
+      if (session.clock_out_at && (!current.lastOut || new Date(session.clock_out_at) > new Date(current.lastOut))) {
+        current.lastOut = session.clock_out_at;
+      }
+      if (session.status === "open") current.hasOpen = true;
+      map.set(localDate, current);
+    }
+    return map;
+  }, [data, employee?.employee_id, timeZone]);
+
+  const holidayByDate = useMemo(() => {
+    const map = new Map();
+    for (const item of data.holidays || []) {
+      if (item.status === "active") map.set(item.local_date, item);
+    }
+    return map;
+  }, [data.holidays]);
+
+  const approvedLeaveByDate = useMemo(() => {
+    const map = new Map();
+    for (const item of data["leave-requests"] || []) {
+      if (item.employee_id !== employee?.employee_id || item.status !== "approved") continue;
+      let cursor = item.start_date;
+      let safety = 0;
+      while (cursor <= item.end_date && safety < 90) {
+        if (!isWeekendDate(cursor)) map.set(cursor, item);
+        cursor = addLocalDays(cursor, 1);
+        safety += 1;
+      }
+    }
+    return map;
+  }, [data, employee?.employee_id]);
+
+  const formatShortTime = (iso) =>
+    new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone }).format(new Date(iso));
+
   const pageCount = Math.max(1, Math.ceil(summaries.length / pageSize));
   const visibleSummaries = summaries.slice((page - 1) * pageSize, page * pageSize);
-  const calendarDate = monthDateForTimeZone(tenant?.timezone, monthOffset);
-  const calendarKey = `${calendarDate.getFullYear()}-${String(calendarDate.getMonth() + 1).padStart(2, "0")}`;
-  const { daysInMonth, leadingDays } = monthGrid(
-    calendarDate.getFullYear(),
-    calendarDate.getMonth(),
-    tenant?.week_start,
-  );
-  const calendarWeekdays = weekdayLabels(tenant?.week_start);
+  const calendarDate = monthDateForTimeZone(timeZone, monthOffset);
   const monthLabel = calendarDate.toLocaleDateString("en", { month: "long", year: "numeric" });
-  const resetFilters = () => { setQuery(""); setStatusFilter("all"); setPage(1); };
+  const resetFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setPage(1);
+  };
+  const hasFilters = Boolean(query.trim()) || statusFilter !== "all";
+
   return (
-    <div className="space-y-5">
-      <Header
-        title="Attendance"
-        detail="Review recorded sessions, daily summaries, and correction requests."
-        action={canWrite ? <Button onClick={() => setModal(true)}>Request correction</Button> : null}
-      />
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-            <Field label="Search attendance" value={query} onChange={(value) => { setQuery(value); setPage(1); }} />
-            <label className="text-sm font-semibold">Status<select aria-label="Attendance status filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="mt-2 h-11 rounded-lg border bg-white px-3"><option value="all">All statuses</option>{["complete","below_standard","missing_punch","absent","leave","holiday"].map((value) => <option key={value} value={value}>{human(value)}</option>)}</select></label>
-            <div className="flex gap-2"><Button variant={view === "calendar" ? "secondary" : "outline"} onClick={() => setView("calendar")}>Month</Button><Button variant={view === "table" ? "secondary" : "outline"} onClick={() => setView("table")}>Table</Button><Button variant="ghost" onClick={resetFilters}>Clear filters</Button></div>
+    <div className="space-y-6">
+      {!embedded ? (
+        <Header
+          title="Attendance"
+          detail="Review recorded sessions, daily summaries, and correction requests."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {canRequestOvertime ? (
+                <Button variant="secondary" onClick={() => setOtModal(true)}>
+                  Request overtime
+                </Button>
+              ) : null}
+              {canWrite ? <Button onClick={() => setModal(true)}>Request correction</Button> : null}
+            </div>
+          }
+        />
+      ) : null}
+
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+                aria-hidden="true"
+              />
+              <input
+                aria-label="Search attendance"
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search date or status…"
+                className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div className="w-full sm:w-44">
+              <select
+                aria-label="Attendance status filter"
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setPage(1);
+                }}
+                className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+              >
+                <option value="all">All statuses</option>
+                {["complete", "below_standard", "missing_punch", "absent", "leave", "holiday"].map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {human(value)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+            {hasFilters ? (
+              <Button variant="ghost" size="sm" className="h-10" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            ) : null}
           </div>
-          {view === "calendar" ? <div className="space-y-3"><div className="flex items-center justify-between"><Button variant="outline" size="sm" onClick={() => setMonthOffset((value) => value - 1)}>Previous month</Button><b>{monthLabel}</b><Button variant="outline" size="sm" onClick={() => setMonthOffset((value) => value + 1)}>Next month</Button></div><div className="grid grid-cols-7 gap-1" aria-label={`${monthLabel} attendance calendar`}>{calendarWeekdays.map((day) => <div className="p-2 text-center text-xs font-semibold text-muted-foreground" key={day}>{day}</div>)}{Array.from({ length: leadingDays }, (_, index) => <div aria-hidden="true" key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => { const localDate = `${calendarKey}-${String(index + 1).padStart(2, "0")}`; const row = data["attendance-summaries"].find((item) => item.employee_id === employee?.employee_id && item.local_date === localDate); return <div key={localDate} className={`min-h-16 rounded-md border p-2 text-xs ${row && row.status !== "complete" ? "border-red-300 bg-red-50 text-red-800" : row ? "bg-emerald-50 text-emerald-800" : "bg-white"}`}><b>{index + 1}</b><span className="mt-1 block">{row ? `${row.worked_mins}m · ${human(row.status)}` : "No record"}</span></div>; })}</div></div> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b">{["Date","Worked","Scheduled","Overtime","Status"].map((label) => <th className="p-3" key={label}>{label}</th>)}</tr></thead><tbody>{visibleSummaries.map((item) => <tr className="border-b" key={item.summary_id}><td className="p-3">{date(item.local_date)}</td><td className="p-3">{item.worked_mins} min</td><td className="p-3">{item.scheduled_mins} min</td><td className="p-3">{item.overtime_mins} min</td><td className="p-3"><Status value={item.status} /></td></tr>)}</tbody></table>{!visibleSummaries.length && <Empty title="No attendance matches" detail="Clear the search or status filter." />}<Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={summaries.length} onPage={setPage} onPageSize={(value) => { setPageSize(value); setPage(1); }} /></div>}
-        </CardContent>
-      </Card>
-      {canRequestOvertime ? <OvertimeRequest data={data} employee={employee} refresh={refresh} notify={notify} /> : null}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Daily summaries</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {summaries.length ? (
-              <div className="divide-y">
-                {summaries.map((item) => (
-                  <div
-                    className="flex justify-between gap-3 py-3"
-                    key={item.summary_id}
-                  >
-                    <span>
-                      <b>{date(item.local_date)}</b>
-                      <small className="block text-muted-foreground">
-                        {item.worked_mins} of {item.scheduled_mins} minutes
-                      </small>
+
+          <div
+            role="group"
+            aria-label="Attendance view"
+            className="inline-flex h-10 shrink-0 items-center gap-1 self-start rounded-[8px] border border-[#2E2E2E] bg-[#161616] p-1 sm:self-auto"
+          >
+            <button
+              type="button"
+              onClick={() => setView("calendar")}
+              className={`h-8 rounded-[6px] px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                view === "calendar"
+                  ? "bg-[#2A2A2A] text-white"
+                  : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              Month
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("table")}
+              className={`h-8 rounded-[6px] px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                view === "table"
+                  ? "bg-[#2A2A2A] text-white"
+                  : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              Table
+            </button>
+          </div>
+        </div>
+
+        {view === "calendar" ? (
+          <MonthlyCalendar
+            ariaLabel={`${monthLabel} attendance calendar`}
+            calendarDate={calendarDate}
+            monthOffset={monthOffset}
+            onPrevMonth={() => setMonthOffset((value) => value - 1)}
+            onNextMonth={() => setMonthOffset((value) => value + 1)}
+            onToday={() => setMonthOffset(0)}
+            weekStart={tenant?.week_start}
+            todayKey={todayKey}
+            legend={[
+              ["Complete", "bg-[#34D399]"],
+              ["Attention", "bg-[#FBBF24]"],
+              ["Holiday", "bg-[#A78BFA]"],
+            ]}
+            renderDay={({ localDate, dayNum, isToday }) => {
+              const row = summaries.find((item) => item.local_date === localDate);
+              const sessionInfo = sessionsByDate.get(localDate);
+              const holiday = holidayByDate.get(localDate);
+              const leave = approvedLeaveByDate.get(localDate);
+              const isComplete = row?.status === "complete";
+              const isCritical = row && ["missing_punch", "absent"].includes(row.status);
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={
+                        isToday
+                          ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-bold tabular-nums text-[#0A0A0A]"
+                          : "text-xs font-semibold tabular-nums text-[#D4D4D4]"
+                      }
+                    >
+                      {dayNum}
                     </span>
-                    <Status value={item.status} />
+                    {row ? (
+                      <span className="font-mono text-[11px] font-medium tabular-nums text-[#D4D4D4]">
+                        {formatHoursMins(row.worked_mins)}
+                      </span>
+                    ) : null}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <Empty
-                title="No summaries"
-                detail="Daily summaries appear after attendance is processed."
-              />
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Correction requests</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {personalAdjustments.length ? (
-              <div className="divide-y">
-                {personalAdjustments.map((item) => (
-                  <div
-                    className="flex justify-between gap-3 py-3"
-                    key={item.adjustment_id}
-                  >
-                    <span>
-                      <b>{date(item.local_date)}</b>
-                      <small className="block text-muted-foreground">
-                        {item.reason}
-                      </small>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Status value={item.status} />
-                      {canWrite && item.status === "pending" && (
-                        <Button
-                          variant="outline"
-                          onClick={() => withdraw(item)}
+                  <div className="mt-2 space-y-1">
+                    {holiday ? (
+                      <div
+                        title={holiday.name}
+                        className="truncate rounded-[6px] border-l-2 border-[#A78BFA] bg-[#1A1625] px-2 py-1 text-[11px] font-medium text-[#DDD6FE]"
+                      >
+                        {holiday.name}
+                      </div>
+                    ) : null}
+                    {leave ? (
+                      <div className="truncate rounded-[6px] border-l-2 border-[#38BDF8] bg-[#0F2429] px-2 py-1 text-[11px] font-medium text-[#7DD3FC]">
+                        On leave
+                      </div>
+                    ) : null}
+                    {row ? (
+                      <div
+                        className={`rounded-[6px] border-l-2 px-2 py-1 ${
+                          isComplete
+                            ? "border-[#34D399] bg-[#0E291C]/80"
+                            : isCritical
+                              ? "border-[#F87171] bg-[#2C1215]/80"
+                              : "border-[#FBBF24] bg-[#29200A]/80"
+                        }`}
+                      >
+                        <p
+                          className={`truncate text-[11px] font-semibold ${
+                            isComplete
+                              ? "text-[#6EE7B7]"
+                              : isCritical
+                                ? "text-[#FCA5A5]"
+                                : "text-[#FDE68A]"
+                          }`}
                         >
-                          Withdraw
-                        </Button>
-                      )}
-                    </div>
+                          {human(row.status)}
+                        </p>
+                        {sessionInfo ? (
+                          <p className="truncate text-[10px] tabular-nums text-[#B3B3B3]">
+                            {formatShortTime(sessionInfo.firstIn)} –{" "}
+                            {sessionInfo.hasOpen
+                              ? "Now"
+                              : sessionInfo.lastOut
+                                ? formatShortTime(sessionInfo.lastOut)
+                                : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : sessionInfo?.hasOpen ? (
+                      <div className="rounded-[6px] border-l-2 border-[#34D399] bg-[#0E291C]/80 px-2 py-1">
+                        <p className="truncate text-[11px] font-semibold text-[#6EE7B7]">
+                          Clocked in
+                        </p>
+                        <p className="truncate text-[10px] tabular-nums text-[#B3B3B3]">
+                          {formatShortTime(sessionInfo.firstIn)} – Now
+                        </p>
+                      </div>
+                    ) : null}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <Empty
-                title="No correction requests"
-                detail="Your submitted adjustments will appear here."
-              />
-            )}
-          </CardContent>
-        </Card>
+                </>
+              );
+            }}
+          />
+        ) : visibleSummaries.length ? (
+          <div className="space-y-3">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Attendance records"
+              className="overflow-x-auto rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Date
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Worked
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Scheduled
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Overtime
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1F1F1F]">
+                  {visibleSummaries.map((item) => (
+                    <tr key={item.summary_id} className="transition-colors hover:bg-[#171717]">
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-white">
+                        {date(item.local_date)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#E5E5E5]">
+                        {formatHoursMins(item.worked_mins)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#B3B3B3]">
+                        {formatHoursMins(item.scheduled_mins)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#B3B3B3]">
+                        {Number(item.overtime_mins) > 0
+                          ? formatHoursMins(item.overtime_mins)
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <Status value={item.status} minimal />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              pageSize={pageSize}
+              total={summaries.length}
+              onPage={setPage}
+              onPageSize={(value) => {
+                setPageSize(value);
+                setPage(1);
+              }}
+            />
+          </div>
+        ) : (
+          <Empty
+            title="No attendance matches"
+            detail="Clear the search or status filter."
+            action={
+              hasFilters ? (
+                <Button variant="secondary" size="sm" onClick={resetFilters}>
+                  Clear filters
+                </Button>
+              ) : null
+            }
+          />
+        )}
       </div>
+
+      {canRequestOvertime ? (
+        <OvertimeRequest
+          data={data}
+          employee={employee}
+          refresh={refresh}
+          notify={notify}
+          open={otModal}
+          onClose={() => setOtModal(false)}
+          hideTrigger={embedded || Boolean(onOvertimeModalChange)}
+        />
+      ) : null}
+
+      <section aria-labelledby="correction-requests-title" className="space-y-3">
+        <h2 id="correction-requests-title" className="text-base font-semibold text-white">
+          Correction requests
+        </h2>
+        {personalAdjustments.length ? (
+          <div className="rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="divide-y divide-[#1F1F1F]">
+              {personalAdjustments.map((item) => (
+                <div
+                  className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
+                  key={item.adjustment_id}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white">{date(item.local_date)}</p>
+                    <p className="mt-1 text-xs text-[#A3A3A3]">{item.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <Status value={item.status} minimal />
+                    {canWrite && item.status === "pending" && (
+                      <Button variant="secondary" size="sm" onClick={() => withdraw(item)}>
+                        Withdraw
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <Empty
+            title="No correction requests"
+            detail="Your submitted adjustments will appear here."
+          />
+        )}
+      </section>
+
       {modal && (
         <Modal
           title="Request attendance correction"
@@ -1286,7 +2773,14 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
               helperText="Explain what needs correcting and, if relevant, what caused the mismatch."
               onChange={(v) => updateForm({ reason: v })}
             />
-            {formErrors.form ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{formErrors.form}</p> : null}
+            {formErrors.form ? (
+              <p
+                role="alert"
+                className="rounded-[8px] border border-[#5C2323] bg-[#1A1010] p-3 text-sm text-[#FECACA]"
+              >
+                {formErrors.form}
+              </p>
+            ) : null}
             <Button disabled={busy} className="w-full">
               {busy ? "Submitting…" : "Submit for approval"}
             </Button>
@@ -1297,8 +2791,21 @@ function Attendance({ data, employee, refresh, notify, canWrite, canRequestOvert
   );
 }
 
-function OvertimeRequest({ data, employee, refresh, notify }) {
-  const [modal, setModal] = useState(false);
+function OvertimeRequest({
+  data,
+  employee,
+  refresh,
+  notify,
+  open,
+  onClose,
+  hideTrigger = false,
+}) {
+  const [internalModal, setInternalModal] = useState(false);
+  const modal = open ?? internalModal;
+  const closeModal = () => {
+    setInternalModal(false);
+    onClose?.();
+  };
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     local_date: new Date().toISOString().slice(0, 10),
@@ -1306,7 +2813,9 @@ function OvertimeRequest({ data, employee, refresh, notify }) {
     end_time: "20:00",
     reason: "",
   });
-  const requests = data["overtime-requests"].filter((item) => item.employee_id === employee?.employee_id).sort((left, right) => right.local_date.localeCompare(left.local_date));
+  const requests = data["overtime-requests"]
+    .filter((item) => item.employee_id === employee?.employee_id)
+    .sort((left, right) => right.local_date.localeCompare(left.local_date));
   const minutes = timeIntervalMinutes(form.start_time, form.end_time);
   const submit = async (event) => {
     event.preventDefault();
@@ -1333,9 +2842,9 @@ function OvertimeRequest({ data, employee, refresh, notify }) {
       });
       await api.transition(`/overtime-requests/${row.overtime_request_id}/submit`, {}, row.version);
       notify("Overtime request submitted for approval.");
-      setModal(false);
+      closeModal();
       setForm({ ...form, reason: "" });
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     } finally {
@@ -1347,19 +2856,112 @@ function OvertimeRequest({ data, employee, refresh, notify }) {
     try {
       await api.transition(`/overtime-requests/${item.overtime_request_id}/withdraw`, {}, item.version);
       notify("Overtime request withdrawn.");
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     }
   };
-  return <>
-    <Button onClick={() => setModal(true)}>Request overtime</Button>
-    {modal ? <Modal title="Request overtime" close={() => setModal(false)}><form onSubmit={submit} className="space-y-4"><Field label="Date" type="date" required value={form.local_date} onChange={(value) => setForm({ ...form, local_date: value })} /><div className="grid gap-3 sm:grid-cols-2"><Field label="Start time" type="time" required value={form.start_time} onChange={(value) => setForm({ ...form, start_time: value })} /><Field label="End time" type="time" required value={form.end_time} onChange={(value) => setForm({ ...form, end_time: value })} /></div><Field label="Reason" required value={form.reason} onChange={(value) => setForm({ ...form, reason: value })} /><div className="rounded-lg bg-muted p-4 text-sm">Requested overtime: <b>{Math.max(0, minutes)} minutes</b><p className="mt-1 text-muted-foreground">Your reporting manager is the normal approver. HR can approve organization-wide requests.</p></div><Button className="w-full" disabled={busy || minutes <= 0}>{busy ? "Submitting…" : "Submit for approval"}</Button></form></Modal> : null}
-    {requests.length ? <Card className="mt-5"><CardHeader><CardTitle>Overtime requests</CardTitle></CardHeader><CardContent className="divide-y">{requests.map((item) => <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between" key={item.overtime_request_id}><div><b>{date(item.local_date)} · {item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</b><small className="block text-muted-foreground">{item.requested_mins} minutes · {item.reason}</small></div><div className="flex items-center gap-2"><Status value={item.status} />{item.status === "pending" ? <Button variant="outline" size="sm" onClick={() => withdraw(item)}>Withdraw</Button> : null}</div></div>)}</CardContent></Card> : null}
-  </>;
+  return (
+    <>
+      {!hideTrigger ? (
+        <Button variant="secondary" onClick={() => setInternalModal(true)}>
+          Request overtime
+        </Button>
+      ) : null}
+      {modal ? (
+        <Modal title="Request overtime" close={closeModal}>
+          <form onSubmit={submit} className="space-y-4">
+            <Field
+              label="Date"
+              type="date"
+              required
+              value={form.local_date}
+              onChange={(value) => setForm({ ...form, local_date: value })}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Start time"
+                type="time"
+                required
+                value={form.start_time}
+                onChange={(value) => setForm({ ...form, start_time: value })}
+              />
+              <Field
+                label="End time"
+                type="time"
+                required
+                value={form.end_time}
+                onChange={(value) => setForm({ ...form, end_time: value })}
+              />
+            </div>
+            <Field
+              label="Reason"
+              required
+              value={form.reason}
+              onChange={(value) => setForm({ ...form, reason: value })}
+            />
+            <div className="rounded-[12px] border border-[#292929] bg-[#161616] p-4 text-sm">
+              Requested overtime:{" "}
+              <b className="tabular-nums text-white">{Math.max(0, minutes)} minutes</b>
+              <p className="mt-1 text-xs text-[#A3A3A3]">
+                Your reporting manager is the normal approver. HR can approve organization-wide requests.
+              </p>
+            </div>
+            <Button className="w-full" disabled={busy || minutes <= 0}>
+              {busy ? "Submitting…" : "Submit for approval"}
+            </Button>
+          </form>
+        </Modal>
+      ) : null}
+      {requests.length ? (
+        <section aria-labelledby="overtime-requests-title" className="space-y-3">
+          <h2 id="overtime-requests-title" className="text-base font-semibold text-white">
+            Overtime requests
+          </h2>
+          <div className="rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="divide-y divide-[#1F1F1F]">
+              {requests.map((item) => (
+                <div
+                  className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
+                  key={item.overtime_request_id}
+                >
+                  <div>
+                    <p className="text-sm font-semibold tabular-nums text-white">
+                      {date(item.local_date)} · {item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}
+                    </p>
+                    <p className="mt-1 text-xs text-[#A3A3A3] tabular-nums">
+                      {formatHoursMins(item.requested_mins)} · {item.reason}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <Status value={item.status} minimal />
+                    {item.status === "pending" ? (
+                      <Button variant="secondary" size="sm" onClick={() => withdraw(item)}>
+                        Withdraw
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
 }
 
-function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
+function Leave({
+  data,
+  employee,
+  refresh,
+  notify,
+  canWrite,
+  tenant,
+  embedded = false,
+  requestModalOpen,
+  onRequestModalChange,
+}) {
   // HR can load tenant-wide data for team and organization workspaces, but
   // this page is the signed-in employee's personal leave workspace.
   const leaveOptions = data["leave-options"] || [];
@@ -1369,11 +2971,15 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
   const personalRequests = data["leave-requests"].filter(
     (item) => item.employee_id === employee.employee_id,
   );
-  const [modal, setModal] = useState(false);
+  const [internalModal, setInternalModal] = useState(false);
+  const modal = requestModalOpen ?? internalModal;
+  const setModal = onRequestModalChange ?? setInternalModal;
   const [busy, setBusy] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [formErrors, setFormErrors] = useState({});
   const formRef = useRef(null);
+  const timeZone = tenant?.timezone || "UTC";
+  const todayKey = localDateForTimeZone(timeZone);
   const types = leaveOptions;
   const [form, setForm] = useState({
     leave_type_id: "",
@@ -1418,12 +3024,23 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
     if (!form.end_date) next.end_date = "Enter a valid To date as MM/DD/YYYY.";
     if (form.start_date && form.end_date && form.end_date < form.start_date) {
       next.end_date = "The To date must be on or after the From date.";
-    } else if (form.partial_day === "custom_hours" && form.start_date && form.end_date && form.start_date !== form.end_date) {
+    } else if (
+      form.partial_day === "custom_hours" &&
+      form.start_date &&
+      form.end_date &&
+      form.start_date !== form.end_date
+    ) {
       next.end_date = "Custom-hour leave must use the same date for From and To.";
     } else if (form.partial_day === "custom_hours" && customMinutes <= 0) {
       next.partial_end_time = "End time must be later than start time.";
-    } else if (form.start_date && form.end_date && form.partial_day !== "custom_hours" && projectedDays <= 0) {
-      next.dateRange = "Choose at least one working day; weekends and holidays are not chargeable."
+    } else if (
+      form.start_date &&
+      form.end_date &&
+      form.partial_day !== "custom_hours" &&
+      projectedDays <= 0
+    ) {
+      next.dateRange =
+        "Choose at least one working day; weekends and holidays are not chargeable.";
     }
     if (!form.reason.trim()) next.reason = "Explain why you need this leave.";
     if (
@@ -1468,7 +3085,10 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
         partial_day: form.partial_day,
         partial_start_time: form.partial_day === "custom_hours" ? form.partial_start_time : null,
         partial_end_time: form.partial_day === "custom_hours" ? form.partial_end_time : null,
-        partial_minutes: form.partial_day === "custom_hours" ? timeIntervalMinutes(form.partial_start_time, form.partial_end_time) : null,
+        partial_minutes:
+          form.partial_day === "custom_hours"
+            ? timeIntervalMinutes(form.partial_start_time, form.partial_end_time)
+            : null,
         chargeable_amount: projectedDays,
         reason: form.reason,
         attachment_ids: [],
@@ -1486,7 +3106,7 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
       );
       notify("Leave request submitted.");
       setModal(false);
-      await refresh();
+      await refresh({ background: true });
     } catch (e) {
       if (createdRow) {
         try {
@@ -1496,8 +3116,6 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
             createdRow.version,
           );
         } catch (cleanupError) {
-          // A version conflict means the request likely reached pending state,
-          // so it must be preserved even if the response was interrupted.
           if (cleanupError.status !== 409) console.error(cleanupError);
         }
       }
@@ -1520,7 +3138,7 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
         item.version,
       );
       notify(successMessage);
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     } finally {
@@ -1550,7 +3168,7 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
         item.version,
       );
       notify("Draft leave request submitted.");
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     } finally {
@@ -1563,7 +3181,7 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
     try {
       await api.remove("leave-requests", item.request_id, item.version);
       notify("Draft leave request discarded.");
-      await refresh();
+      await refresh({ background: true });
     } catch (error) {
       notify(error.message, "error");
     } finally {
@@ -1578,117 +3196,359 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
   const [pageSize, setPageSize] = useState(10);
   const leaveRows = personalRequests
     .filter((item) => statusFilter === "all" || item.status === statusFilter)
-    .filter((item) => `${typeName(item.leave_type_id)} ${item.reason} ${item.start_date} ${item.end_date}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((item) =>
+      `${typeName(item.leave_type_id)} ${item.reason} ${item.start_date} ${item.end_date}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    )
     .sort((left, right) => right.start_date.localeCompare(left.start_date));
   const leavePageCount = Math.max(1, Math.ceil(leaveRows.length / pageSize));
   const visibleLeaveRows = leaveRows.slice((page - 1) * pageSize, page * pageSize);
   const calendarLeaveRows = leaveRows.filter((item) =>
     ["pending", "approved"].includes(item.status),
   );
-  const leaveCalendarDate = monthDateForTimeZone(tenant?.timezone, monthOffset);
-  const leaveCalendarKey = `${leaveCalendarDate.getFullYear()}-${String(leaveCalendarDate.getMonth() + 1).padStart(2, "0")}`;
-  const { daysInMonth: leaveDays, leadingDays: leaveLeadingDays } = monthGrid(
-    leaveCalendarDate.getFullYear(),
-    leaveCalendarDate.getMonth(),
-    tenant?.week_start,
-  );
-  const leaveCalendarWeekdays = weekdayLabels(tenant?.week_start);
+  const leaveCalendarDate = monthDateForTimeZone(timeZone, monthOffset);
+  const leaveMonthLabel = leaveCalendarDate.toLocaleDateString("en", {
+    month: "long",
+    year: "numeric",
+  });
+  const holidayByDate = useMemo(() => {
+    const map = new Map();
+    for (const item of data.holidays || []) {
+      if (item.status === "active") map.set(item.local_date, item);
+    }
+    return map;
+  }, [data.holidays]);
+  const resetFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setPage(1);
+  };
+  const hasFilters = Boolean(query.trim()) || statusFilter !== "all";
+
   return (
-    <div className="space-y-5">
-      <Header
-        title="Leave"
-        detail="View balances and submit time-away requests."
-        action={
-          canWrite ? (
-            <Button onClick={() => { setFormErrors({}); setModal(true); }}>Request leave</Button>
-          ) : null
-        }
-      />
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end"><Field label="Search leave" value={query} onChange={(value) => { setQuery(value); setPage(1); }} /><label className="text-sm font-semibold">Status<select aria-label="Leave status filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="mt-2 h-11 rounded-lg border bg-white px-3"><option value="all">All statuses</option>{["draft","pending","approved","rejected","withdrawn","cancelled"].map((value) => <option key={value} value={value}>{human(value)}</option>)}</select></label><div className="flex gap-2"><Button variant={view === "calendar" ? "secondary" : "outline"} onClick={() => setView("calendar")}>Month</Button><Button variant={view === "table" ? "secondary" : "outline"} onClick={() => setView("table")}>List</Button><Button variant="ghost" onClick={() => { setQuery(""); setStatusFilter("all"); setPage(1); }}>Clear filters</Button></div></div>
-          {view === "calendar" ? <div className="space-y-3"><div className="flex items-center justify-between"><Button variant="outline" size="sm" onClick={() => setMonthOffset((value) => value - 1)}>Previous month</Button><b>{leaveCalendarDate.toLocaleDateString("en", { month: "long", year: "numeric" })}</b><Button variant="outline" size="sm" onClick={() => setMonthOffset((value) => value + 1)}>Next month</Button></div><p className="text-xs text-muted-foreground">Only pending or approved leave on chargeable weekdays is shown.</p><div className="grid grid-cols-7 gap-1" aria-label="Leave calendar">{leaveCalendarWeekdays.map((day) => <div className="p-2 text-center text-xs font-semibold text-muted-foreground" key={day}>{day}</div>)}{Array.from({ length: leaveLeadingDays }, (_, index) => <div aria-hidden="true" key={`blank-${index}`} />)}{Array.from({ length: leaveDays }, (_, index) => { const localDate = `${leaveCalendarKey}-${String(index + 1).padStart(2, "0")}`; const chargeable = chargeableDays(localDate, localDate, data.holidays) > 0; const matches = chargeable ? calendarLeaveRows.filter((item) => item.start_date <= localDate && item.end_date >= localDate) : []; return <div key={localDate} className={`min-h-16 rounded-md border p-2 text-xs ${matches.some((item) => item.status === "approved") ? "bg-emerald-50 text-emerald-800" : matches.length ? "bg-amber-50 text-amber-800" : "bg-white"}`}><b>{index + 1}</b><span className="mt-1 block">{matches.length ? `${matches.length} request(s)` : chargeable ? "Available" : "Non-working day"}</span></div>; })}</div></div> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead><tr className="border-b">{["Leave type","Dates","Charge","Reason","Status"].map((label) => <th className="p-3" key={label}>{label}</th>)}</tr></thead><tbody>{visibleLeaveRows.map((item) => <tr className="border-b" key={item.request_id}><td className="p-3">{typeName(item.leave_type_id)}</td><td className="p-3">{date(item.start_date)} – {date(item.end_date)}</td><td className="p-3">{formatLeaveAmount(item.chargeable_amount)}</td><td className="max-w-xs truncate p-3">{item.reason}</td><td className="p-3"><Status value={item.status} /></td></tr>)}</tbody></table>{!visibleLeaveRows.length && <Empty title="No leave matches" detail="Clear the search or status filter." />}<Pagination page={page} pageCount={leavePageCount} pageSize={pageSize} total={leaveRows.length} onPage={setPage} onPageSize={(value) => { setPageSize(value); setPage(1); }} /></div>}
-        </CardContent>
-      </Card>
-      {leaveOptions.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {leaveOptions.map((item) => (
-            <Card key={item.policy_id}>
-              <CardContent className="pt-6">
-                <p className="text-sm font-bold text-primary">
-                  {typeName(item.leave_type_id)}
+    <div className="space-y-6">
+      {!embedded ? (
+        <Header
+          title="Leave"
+          detail="View balances and submit time-away requests."
+          action={
+            canWrite ? (
+              <Button onClick={() => { setFormErrors({}); setModal(true); }}>
+                Request leave
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
+
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+                aria-hidden="true"
+              />
+              <input
+                aria-label="Search leave"
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search leave type or reason…"
+                className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+            <div className="w-full sm:w-44">
+              <select
+                aria-label="Leave status filter"
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setPage(1);
+                }}
+                className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+              >
+                <option value="all">All statuses</option>
+                {["draft", "pending", "approved", "rejected", "withdrawn", "cancelled"].map(
+                  (value) => (
+                    <option key={value} value={value}>
+                      {human(value)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </div>
+            {hasFilters ? (
+              <Button variant="ghost" size="sm" className="h-10" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Leave view"
+            className="inline-flex h-10 shrink-0 items-center gap-1 self-start rounded-[8px] border border-[#2E2E2E] bg-[#161616] p-1 sm:self-auto"
+          >
+            <button
+              type="button"
+              onClick={() => setView("calendar")}
+              className={`h-8 rounded-[6px] px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                view === "calendar"
+                  ? "bg-[#2A2A2A] text-white"
+                  : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              Month
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("table")}
+              className={`h-8 rounded-[6px] px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                view === "table"
+                  ? "bg-[#2A2A2A] text-white"
+                  : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              List
+            </button>
+          </div>
+        </div>
+
+        {view === "calendar" ? (
+          <MonthlyCalendar
+            ariaLabel={`${leaveMonthLabel} leave calendar`}
+            calendarDate={leaveCalendarDate}
+            monthOffset={monthOffset}
+            onPrevMonth={() => setMonthOffset((value) => value - 1)}
+            onNextMonth={() => setMonthOffset((value) => value + 1)}
+            onToday={() => setMonthOffset(0)}
+            weekStart={tenant?.week_start}
+            todayKey={todayKey}
+            legend={[
+              ["Approved", "bg-[#34D399]"],
+              ["Pending", "bg-[#FBBF24]"],
+              ["Holiday", "bg-[#A78BFA]"],
+            ]}
+            renderDay={({ localDate, dayNum, isToday }) => {
+              const chargeable = chargeableDays(localDate, localDate, data.holidays) > 0;
+              const holiday = holidayByDate.get(localDate);
+              const matches = chargeable
+                ? calendarLeaveRows.filter(
+                    (item) => item.start_date <= localDate && item.end_date >= localDate,
+                  )
+                : [];
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={
+                        isToday
+                          ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs font-bold tabular-nums text-[#0A0A0A]"
+                          : "text-xs font-semibold tabular-nums text-[#D4D4D4]"
+                      }
+                    >
+                      {dayNum}
+                    </span>
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {holiday ? (
+                      <div
+                        title={holiday.name}
+                        className="truncate rounded-[6px] border-l-2 border-[#A78BFA] bg-[#1A1625] px-2 py-1 text-[11px] font-medium text-[#DDD6FE]"
+                      >
+                        {holiday.name}
+                      </div>
+                    ) : null}
+                    {matches.map((item) => {
+                      const approved = item.status === "approved";
+                      return (
+                        <div
+                          key={item.request_id}
+                          title={`${typeName(item.leave_type_id)} · ${human(item.status)}`}
+                          className={`truncate rounded-[6px] border-l-2 px-2 py-1 text-[11px] font-medium ${
+                            approved
+                              ? "border-[#34D399] bg-[#0E291C]/80 text-[#6EE7B7]"
+                              : "border-[#FBBF24] bg-[#29200A]/80 text-[#FDE68A]"
+                          }`}
+                        >
+                          {typeName(item.leave_type_id)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            }}
+          />
+        ) : visibleLeaveRows.length ? (
+          <div className="space-y-3">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Leave requests"
+              className="overflow-x-auto rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Leave type
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Dates
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Charge
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Reason
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1F1F1F]">
+                  {visibleLeaveRows.map((item) => (
+                    <tr key={item.request_id} className="transition-colors hover:bg-[#171717]">
+                      <td className="px-4 py-3 font-semibold text-white">
+                        {typeName(item.leave_type_id)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-[#D4D4D4]">
+                        {date(item.start_date)} – {date(item.end_date)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap font-mono tabular-nums text-[#E5E5E5]">
+                        {formatLeaveAmount(item.chargeable_amount)}
+                      </td>
+                      <td className="max-w-xs truncate px-4 py-3 text-[#B3B3B3]">{item.reason}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <Status value={item.status} minimal />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={page}
+              pageCount={leavePageCount}
+              pageSize={pageSize}
+              total={leaveRows.length}
+              onPage={setPage}
+              onPageSize={(value) => {
+                setPageSize(value);
+                setPage(1);
+              }}
+            />
+          </div>
+        ) : (
+          <Empty
+            title="No leave matches"
+            detail="Clear the search or status filter."
+            action={
+              hasFilters ? (
+                <Button variant="secondary" size="sm" onClick={resetFilters}>
+                  Clear filters
+                </Button>
+              ) : null
+            }
+          />
+        )}
+      </div>
+
+      <section aria-labelledby="leave-tab-balances-title" className="space-y-3">
+        <h2 id="leave-tab-balances-title" className="text-base font-semibold text-white">
+          Leave balances
+        </h2>
+        {leaveOptions.length ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {leaveOptions.map((item) => (
+              <div
+                key={item.policy_id}
+                className="rounded-[12px] border border-[#262626] bg-[#121212] p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-white">{typeName(item.leave_type_id)}</p>
+                  <span className="text-xs font-medium text-[#A8A8A8]">
+                    {leaveCadenceLabel(item)}
+                  </span>
+                </div>
+                <p className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold tracking-tight tabular-nums text-white">
+                    {formatLeaveAmount(item.remaining)}
+                  </span>
+                  <span className="text-xs text-[#B3B3B3]">{item.unit} remaining</span>
                 </p>
-                <p className="mt-1 text-3xl font-extrabold">
-                  {formatLeaveAmount(item.remaining)}{" "}
-                  <span className="text-base font-medium">{item.unit} remaining</span>
+                <p className="mt-2 border-t border-[#222222] pt-2 text-xs text-[#A8A8A8] tabular-nums">
+                  {formatLeaveAmount(item.available)} available · {formatLeaveAmount(item.pending)} pending · {formatLeaveAmount(item.used)} used
                 </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {formatLeaveAmount(item.pending)} pending · {formatLeaveAmount(item.used)} used
-                </p>
-                <p className="mt-1 text-sm font-semibold">
-                  {formatLeaveAmount(item.available)} {item.unit} available after pending requests
-                </p>
-                <details className="mt-4 text-sm">
-                  <summary className="cursor-pointer font-semibold text-primary">
+                <details className="mt-3 text-xs">
+                  <summary className="cursor-pointer font-semibold text-[#D4D4D4] hover:text-white">
                     Balance details and ledger
                   </summary>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#222222] pt-3">
                     <Row label="Accrued" value={formatLeaveAmount(item.accrued)} />
                     <Row label="Carried over" value={formatLeaveAmount(item.carried_over)} />
                     <Row label="Manual" value={formatLeaveAmount(item.manual_adjustments)} />
-                    <Row label="Annual allowance" value={formatLeaveAmount(item.annual_allotment)} />
+                    <Row label="Allowance" value={formatLeaveAmount(item.annual_allotment)} />
                     <Row label="As of" value={item.as_of ? date(item.as_of) : "Not credited yet"} />
                   </div>
-                  <div className="mt-3 divide-y">
+                  <div className="mt-3 divide-y divide-[#1F1F1F]">
                     {personalLedgerEntries
-                      .filter(
-                        (entry) =>
-                          entry.leave_type_id === item.leave_type_id,
-                      )
+                      .filter((entry) => entry.leave_type_id === item.leave_type_id)
                       .map((entry) => (
                         <div key={entry.entry_id} className="py-2">
-                          <b>
+                          <p className="font-semibold text-white tabular-nums">
                             {human(entry.entry_type)} · {formatLeaveAmount(entry.amount)}
-                          </b>
-                          <p className="text-xs text-muted-foreground">
+                          </p>
+                          <p className="mt-1 text-xs text-[#A3A3A3]">
                             {date(entry.effective_date)} · {entry.reason}
                           </p>
                         </div>
                       ))}
                   </div>
                 </details>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <Empty
-          title="No eligible leave balances"
-          detail="Your active job has no assigned leave policies."
-        />
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Request history</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {personalRequests.length ? (
-            <div className="divide-y">
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No eligible leave balances"
+            detail="Your active job has no assigned leave policies."
+          />
+        )}
+      </section>
+
+      <section aria-labelledby="leave-request-history-title" className="space-y-3">
+        <h2 id="leave-request-history-title" className="text-base font-semibold text-white">
+          Request history
+        </h2>
+        {personalRequests.length ? (
+          <div className="rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="divide-y divide-[#1F1F1F]">
               {visibleLeaveRows.map((item) => (
                 <div
-                  className="flex flex-col justify-between gap-2 py-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
                   key={item.request_id}
                 >
-                  <span>
-                    <b>{typeName(item.leave_type_id)}</b>
-                    <small className="block text-muted-foreground">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white">{typeName(item.leave_type_id)}</p>
+                    <p className="mt-1 text-xs text-[#A3A3A3] tabular-nums">
                       {date(item.start_date)} – {date(item.end_date)} ·{" "}
-                      {item.partial_day === "custom_hours" ? `${item.partial_start_time?.slice(0, 5)}–${item.partial_end_time?.slice(0, 5)} · ` : ""}
-                      {formatLeaveAmount(item.chargeable_amount)} unit(s) · {item.reason}
-                    </small>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Status value={item.status} />
+                      {item.partial_day === "custom_hours"
+                        ? `${item.partial_start_time?.slice(0, 5)}–${item.partial_end_time?.slice(0, 5)} · `
+                        : ""}
+                      {formatLeaveAmount(item.chargeable_amount)}{" "}
+                      {Number(item.chargeable_amount) === 1 ? "day" : "days"} · {item.reason}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <Status value={item.status} minimal />
                     {canWrite && item.status === "draft" && (
                       <>
                         <Button
@@ -1699,7 +3559,7 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                           {busyRequestId === item.request_id ? "Submitting…" : "Submit draft"}
                         </Button>
                         <Button
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
                           disabled={Boolean(busyRequestId)}
                           onClick={() => discardDraft(item)}
@@ -1710,7 +3570,8 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                     )}
                     {canWrite && item.status === "pending" && (
                       <Button
-                        variant="outline"
+                        variant="secondary"
+                        size="sm"
                         disabled={Boolean(busyRequestId)}
                         onClick={() => withdraw(item)}
                       >
@@ -1724,26 +3585,28 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                         tenant?.timezone || "UTC",
                         new Date(currentTime),
                       ) && (
-                      <Button
-                        variant="outline"
-                        disabled={Boolean(busyRequestId)}
-                        onClick={() => cancel(item)}
-                      >
-                        {busyRequestId === item.request_id ? "Cancelling…" : "Cancel leave"}
-                      </Button>
-                    )}
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={Boolean(busyRequestId)}
+                          onClick={() => cancel(item)}
+                        >
+                          {busyRequestId === item.request_id ? "Cancelling…" : "Cancel leave"}
+                        </Button>
+                      )}
                   </div>
                 </div>
               ))}
             </div>
-          ) : (
-            <Empty
-              title="No leave requests"
-              detail="Use Request leave to plan time away."
-            />
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        ) : (
+          <Empty
+            title="No leave requests"
+            detail="Use Request leave to plan time away."
+          />
+        )}
+      </section>
+
       {modal && (
         <Modal title="Request leave" close={() => setModal(false)}>
           <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
@@ -1756,10 +3619,8 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                 aria-describedby={formErrors.leave_type_id ? "leave-type-error" : undefined}
                 required
                 value={form.leave_type_id}
-                onChange={(e) =>
-                  updateForm({ leave_type_id: e.target.value })
-                }
-                className={`mt-2 h-11 w-full rounded-lg border bg-white px-3 ${formErrors.leave_type_id ? "border-red-500" : ""}`}
+                onChange={(e) => updateForm({ leave_type_id: e.target.value })}
+                className={`glass-select mt-2 h-10 w-full rounded-[8px] border bg-white px-3 text-sm ${formErrors.leave_type_id ? "border-red-500" : ""}`}
               >
                 {types.map((type) => (
                   <option key={type.leave_type_id} value={type.leave_type_id}>
@@ -1767,7 +3628,11 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                   </option>
                 ))}
               </select>
-              {formErrors.leave_type_id ? <p id="leave-type-error" role="alert" className="mt-1 text-sm font-normal text-red-700">{formErrors.leave_type_id}</p> : null}
+              {formErrors.leave_type_id ? (
+                <p id="leave-type-error" role="alert" className="mt-1 text-sm font-normal text-red-700">
+                  {formErrors.leave_type_id}
+                </p>
+              ) : null}
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <UsDateField
@@ -1792,23 +3657,40 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
                 aria-label="Leave duration"
                 value={form.partial_day}
                 disabled={selectedType && !selectedType.allow_partial_day}
-                onChange={(e) =>
-                  updateForm({ partial_day: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
+                onChange={(e) => updateForm({ partial_day: e.target.value })}
+                className="glass-select mt-2 h-10 w-full rounded-[8px] border bg-white px-3 text-sm"
               >
                 <option value="none">Full days</option>
                 <option value="start_half">Half day on start</option>
                 <option value="end_half">Half day on end</option>
                 <option value="custom_hours">Custom hours</option>
               </select>
-              {selectedType && !selectedType.allow_partial_day ? <span className="mt-1 block text-xs font-normal text-muted-foreground">This leave policy allows full days only.</span> : null}
+              {selectedType && !selectedType.allow_partial_day ? (
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                  This leave policy allows full days only.
+                </span>
+              ) : null}
             </label>
             {form.partial_day === "custom_hours" && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Partial start" type="time" required value={form.partial_start_time} onChange={(value) => updateForm({ partial_start_time: value })} />
-                <Field label="Partial end" type="time" required value={form.partial_end_time} error={formErrors.partial_end_time} onChange={(value) => updateForm({ partial_end_time: value })} />
-                <p className="text-xs text-muted-foreground sm:col-span-2">Times use the organization timezone. Custom-hour leave must use the same date.</p>
+                <Field
+                  label="Partial start"
+                  type="time"
+                  required
+                  value={form.partial_start_time}
+                  onChange={(value) => updateForm({ partial_start_time: value })}
+                />
+                <Field
+                  label="Partial end"
+                  type="time"
+                  required
+                  value={form.partial_end_time}
+                  error={formErrors.partial_end_time}
+                  onChange={(value) => updateForm({ partial_end_time: value })}
+                />
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Times use the organization timezone. Custom-hour leave must use the same date.
+                </p>
               </div>
             )}
             <Field
@@ -1819,24 +3701,176 @@ function Leave({ data, employee, refresh, notify, canWrite, tenant }) {
               error={formErrors.reason}
               onChange={(v) => updateForm({ reason: v })}
             />
-            <div className="rounded-lg bg-muted p-4 text-sm">
-              <b>Request preview</b>
-              <p className="mt-1">Projected charge: {!form.start_date || !form.end_date || formErrors.dateRange || formErrors.end_date ? "Enter a valid working-day range" : `${projectedDays.toFixed(2)} ${selectedType?.unit || "unit"}`}</p>
-              <p>
+            <div className="rounded-[12px] border border-[#292929] bg-[#161616] p-4 text-sm">
+              <b className="text-white">Request preview</b>
+              <p className="mt-1 text-[#D4D4D4] tabular-nums">
+                Projected charge:{" "}
+                {!form.start_date || !form.end_date || formErrors.dateRange || formErrors.end_date
+                  ? "Enter a valid working-day range"
+                  : `${projectedDays.toFixed(2)} ${selectedType?.unit || "unit"}`}
+              </p>
+              <p className="mt-1 text-[#A8A8A8] tabular-nums">
                 Projected available after this request:{" "}
                 {!form.start_date || !form.end_date || formErrors.dateRange || formErrors.end_date
                   ? "—"
                   : selectedBalance
-                  ? formatLeaveAmount(Number(selectedBalance.available) - projectedDays)
-                  : "Unavailable"}
+                    ? formatLeaveAmount(Number(selectedBalance.available) - projectedDays)
+                    : "Unavailable"}
               </p>
             </div>
-            {formErrors.form ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{formErrors.form}</p> : null}
+            {formErrors.form ? (
+              <p
+                role="alert"
+                className="rounded-[8px] border border-[#5C2323] bg-[#1A1010] p-3 text-sm text-[#FECACA]"
+              >
+                {formErrors.form}
+              </p>
+            ) : null}
             <Button disabled={busy || !types.length} aria-busy={busy} className="w-full">
               {busy ? "Submitting…" : "Submit request"}
             </Button>
           </form>
         </Modal>
+      )}
+    </div>
+  );
+}
+
+function CalendarWorkspace({
+  tab,
+  onTabChange,
+  data,
+  employee,
+  refresh,
+  notify,
+  canWriteAttendance,
+  canRequestOvertime,
+  canWriteLeave,
+  tenant,
+}) {
+  const [correctionModal, setCorrectionModal] = useState(false);
+  const [overtimeModal, setOvertimeModal] = useState(false);
+  const [leaveModal, setLeaveModal] = useState(false);
+  const attendanceTabRef = useRef(null);
+  const leavesTabRef = useRef(null);
+
+  const handleTabKeyDown = (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = tab === "attendance" ? "leave" : "attendance";
+      onTabChange(next);
+      window.setTimeout(() => {
+        (next === "attendance" ? attendanceTabRef : leavesTabRef).current?.focus();
+      }, 0);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      onTabChange("attendance");
+      attendanceTabRef.current?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      onTabChange("leave");
+      leavesTabRef.current?.focus();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Calendar"
+        detail={
+          tab === "attendance"
+            ? "Review recorded sessions, monthly attendance, and correction requests."
+            : "View leave schedules, monthly balances, and time-off requests."
+        }
+        action={
+          tab === "attendance" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {canRequestOvertime ? (
+                <Button variant="secondary" onClick={() => setOvertimeModal(true)}>
+                  Request overtime
+                </Button>
+              ) : null}
+              {canWriteAttendance ? (
+                <Button onClick={() => setCorrectionModal(true)}>Request correction</Button>
+              ) : null}
+            </div>
+          ) : canWriteLeave ? (
+            <Button onClick={() => setLeaveModal(true)}>Request leave</Button>
+          ) : null
+        }
+      />
+
+      <div
+        role="tablist"
+        aria-label="Calendar sections"
+        onKeyDown={handleTabKeyDown}
+        className="flex items-center gap-6 border-b border-[#262626]"
+      >
+        <button
+          ref={attendanceTabRef}
+          id="calendar-tab-attendance"
+          type="button"
+          role="tab"
+          aria-selected={tab === "attendance"}
+          tabIndex={tab === "attendance" ? 0 : -1}
+          onClick={() => onTabChange("attendance")}
+          className={`relative pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            tab === "attendance"
+              ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-accent"
+              : "text-[#A3A3A3] hover:text-white"
+          }`}
+        >
+          Attendance
+        </button>
+        <button
+          ref={leavesTabRef}
+          id="calendar-tab-leave"
+          type="button"
+          role="tab"
+          aria-selected={tab === "leave"}
+          tabIndex={tab === "leave" ? 0 : -1}
+          onClick={() => onTabChange("leave")}
+          className={`relative pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            tab === "leave"
+              ? "text-white after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-accent"
+              : "text-[#A3A3A3] hover:text-white"
+          }`}
+        >
+          Leaves
+        </button>
+      </div>
+
+      {tab === "attendance" ? (
+        <div role="tabpanel" aria-labelledby="calendar-tab-attendance">
+          <Attendance
+            embedded
+            data={data}
+            employee={employee}
+            refresh={refresh}
+            notify={notify}
+            canWrite={canWriteAttendance}
+            canRequestOvertime={canRequestOvertime}
+            tenant={tenant}
+            correctionModalOpen={correctionModal}
+            onCorrectionModalChange={setCorrectionModal}
+            overtimeModalOpen={overtimeModal}
+            onOvertimeModalChange={setOvertimeModal}
+          />
+        </div>
+      ) : (
+        <div role="tabpanel" aria-labelledby="calendar-tab-leave">
+          <Leave
+            embedded
+            data={data}
+            employee={employee}
+            refresh={refresh}
+            notify={notify}
+            canWrite={canWriteLeave}
+            tenant={tenant}
+            requestModalOpen={leaveModal}
+            onRequestModalChange={setLeaveModal}
+          />
+        </div>
       )}
     </div>
   );
@@ -2272,10 +4306,10 @@ function LegacyTeamDashboard({ data, user, onNavigate }) {
 
 function Metric({ value, label }) {
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <p className="text-3xl font-extrabold">{value}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+    <Card className="rounded-2xl shadow-none">
+      <CardContent className="p-6">
+        <p className="text-3xl font-bold tracking-tight">{value}</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">{label}</p>
       </CardContent>
     </Card>
   );
@@ -4485,15 +6519,12 @@ function VeryLegacyAudit({ data }) {
 
 function Header({ title, detail, action }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[.2em] text-primary">
-          Workspace
-        </p>
-        <h1 className="mt-1 text-3xl">{title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+        {detail ? <p className="mt-2 text-sm text-[#B3B3B3]">{detail}</p> : null}
       </div>
-      {action}
+      {action ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }
@@ -4508,10 +6539,10 @@ function LocalDateTime() {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(now);
-  return <time dateTime={now.toISOString()}>{formatted}</time>;
+  return <time className="tabular-nums" dateTime={now.toISOString()}>{formatted}</time>;
 }
 
-function Field({ label, onChange, error, helperText, id, className, required = false, ...props }) {
+function Field({ label, onChange, error, helperText, id, className, shape = "default", compact = false, required = false, ...props }) {
   const generatedId = useId();
   const inputId = id || `field-${generatedId.replace(/:/g, "")}`;
   if (label === "Organization ID" && window.location.hash.startsWith("#/register")) return null;
@@ -4536,6 +6567,8 @@ function Field({ label, onChange, error, helperText, id, className, required = f
     Email: "email",
   }[label];
   const describedBy = [externalDescribedBy, helperId, errorId].filter(Boolean).join(" ") || undefined;
+  const sizeSpacing = compact ? "mt-2 h-10" : "mt-2 h-10";
+  const shapeClasses = shape === "pill" ? "rounded-full px-4" : "rounded-[8px] px-3";
   return (
     <label className="block text-sm font-semibold" htmlFor={inputId}>
       {label}{required && !invitePassword ? <span aria-hidden="true" className="ml-1 text-red-700">*</span> : null}
@@ -4547,7 +6580,7 @@ function Field({ label, onChange, error, helperText, id, className, required = f
         aria-describedby={describedBy}
         required={required && !invitePassword}
         onChange={(e) => onChange(e.target.value)}
-        className={`mt-2 h-11 w-full rounded-lg border bg-white px-3 outline-none focus:ring-2 ${error ? "border-red-500 focus:ring-red-500" : "focus:ring-primary"} ${className || ""}`}
+        className={`${sizeSpacing} w-full ${shapeClasses} border bg-white text-sm outline-none transition hover:border-[#454545] focus:border-accent focus:ring-2 disabled:cursor-not-allowed ${error ? "border-red-500 focus:ring-red-500" : "focus:ring-accent/30"} ${className || ""}`}
         {...inputProps}
       />
       {contextualHelperText ? <p id={helperId} className="mt-1 text-xs font-normal text-muted-foreground">{contextualHelperText}</p> : null}
@@ -4628,6 +6661,123 @@ function PlatformOverviewLegacy({ onEnter, notify }) {
   );
 }
 
+const formatCount = (count, singular, many) => `${count} ${count === 1 ? singular : many}`;
+
+function OrganizationActionsMenu({ tenant, onEdit, onChangeStatus, onResend }) {
+  const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 24, openUp: false });
+  const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  const toggleMenu = () => {
+    if (!open && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const menuHeight = 140;
+      const openUp = rect.bottom + menuHeight > window.innerHeight - 16;
+      setMenuPos({
+        top: openUp ? rect.top - 8 : rect.bottom + 8,
+        right: Math.max(16, window.innerWidth - rect.right),
+        openUp,
+      });
+    }
+    setOpen((current) => !current);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onViewportChange = () => setOpen(false);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onViewportChange, true);
+    window.addEventListener("resize", onViewportChange);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("resize", onViewportChange);
+    };
+  }, [open]);
+
+  const runAction = (callback) => {
+    setOpen(false);
+    callback();
+  };
+
+  return (
+    <div ref={containerRef} className="inline-block">
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="secondary"
+        size="icon"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More actions for ${tenant.name}`}
+        onClick={toggleMenu}
+        className={open ? "border-[#4A4A4A] bg-[#242424] text-white" : ""}
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label={`Actions for ${tenant.name}`}
+          style={{
+            position: "fixed",
+            top: `${menuPos.top}px`,
+            right: `${menuPos.right}px`,
+            transform: menuPos.openUp ? "translateY(-100%)" : undefined,
+          }}
+          className={`glass-surface z-50 w-48 rounded-[20px] border p-2 text-left text-white ${menuPos.openUp ? "origin-bottom-right menu-enter-up" : "origin-top-right menu-enter-down"}`}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => runAction(onEdit)}
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm font-medium text-[#F5F5F5] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Pencil className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => runAction(onChangeStatus)}
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm font-medium text-[#F5F5F5] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {tenant.status === "active" ? (
+              <PauseCircle className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
+            ) : (
+              <PlayCircle className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
+            )}
+            <span>{tenant.status === "active" ? "Suspend" : "Reactivate"}</span>
+          </button>
+          {tenant.invitation?.status !== "accepted" ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => runAction(onResend)}
+              className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm font-medium text-[#F5F5F5] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Mail className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
+              <span>Resend invite</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function PlatformOverview({ onEnter, notify }) {
   const [tenants, setTenants] = useState([]);
   const [access, setAccess] = useState([]);
@@ -4638,6 +6788,7 @@ function PlatformOverview({ onEnter, notify }) {
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [modalError, setModalError] = useState("");
   const defaults = () => ({ tenant_id: "", name: "", timezone: "Asia/Manila", locale: "en-PH", week_start: "1", currency: "PHP", support_email: "", initial_admin: { display_name: "", email: "" } });
   const load = useCallback(async () => {
     setLoading(true);
@@ -4655,9 +6806,9 @@ function PlatformOverview({ onEnter, notify }) {
   useEffect(() => { load(); }, [load]);
   const rows = tenants.filter((tenant) => (status === "all" || tenant.status === status) && `${tenant.name} ${tenant.tenant_id}`.toLowerCase().includes(query.toLowerCase()));
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const close = () => { setModal(null); setForm(null); };
-  const openCreate = () => { setForm(defaults()); setModal("create"); };
-  const openEdit = (tenant) => { setForm({ ...defaults(), ...tenant, support_email: tenant.settings?.support_email || "" }); setModal("edit"); };
+  const close = () => { setModal(null); setForm(null); setModalError(""); };
+  const openCreate = () => { setModalError(""); setForm(defaults()); setModal("create"); };
+  const openEdit = (tenant) => { setModalError(""); setForm({ ...defaults(), ...tenant, support_email: tenant.settings?.support_email || "" }); setModal("edit"); };
   const copyInvitationUrl = async (url) => {
     if (!url) return false;
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
@@ -4690,6 +6841,7 @@ function PlatformOverview({ onEnter, notify }) {
       },
     };
     setBusy(true);
+    setModalError("");
     try {
       if (modal === "create") {
         const created = await api.createPlatformTenant({ ...submitted, week_start: Number(submitted.week_start), support_email: submitted.support_email || undefined });
@@ -4702,6 +6854,7 @@ function PlatformOverview({ onEnter, notify }) {
       close();
       await load();
     } catch (failure) {
+      setModalError(failure.message);
       notify(failure.message, "error");
     } finally {
       setBusy(false);
@@ -4734,30 +6887,458 @@ function PlatformOverview({ onEnter, notify }) {
   };
   if (loading) return <Loading />;
   if (error) return <ErrorState message={error} retry={load} />;
-  return <div className="space-y-5">
-    <Header title="Platform overview" detail="Global organization and access control plane." action={<Button onClick={openCreate}>Create organization</Button>} />
-    <div className="grid gap-4 sm:grid-cols-3"><Metric value={tenants.length} label="Organizations" /><Metric value={tenants.filter((item) => item.status === "active").length} label="Active organizations" /><Metric value={access.length} label="Tenant access assignments" /></div>
-    <Card><CardHeader><CardTitle>Organizations</CardTitle><CardDescription>Create and maintain organizations here. Public registration is also available from the sign-in page.</CardDescription></CardHeader><CardContent className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row"><Field label="Search organizations" value={query} onChange={setQuery} /><label className="text-sm font-semibold">Status<select aria-label="Organization status" value={status} onChange={(event) => setStatus(event.target.value)} className="mt-2 h-11 rounded-lg border bg-white px-3"><option value="all">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option></select></label></div>
-      {rows.length ? rows.map((tenant) => <div key={tenant.tenant_id} className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><h2>{tenant.name}</h2><p className="text-sm text-muted-foreground">{tenant.tenant_id} · {tenant.active_employees} active employees · {tenant.pending_requests} pending requests</p><p className="mt-1 text-xs text-muted-foreground">HR invitation: {tenant.invitation?.status ? `${human(tenant.invitation.status)}${tenant.invitation.email ? ` · ${tenant.invitation.email}` : ""}` : "Not created"}</p></div><div className="flex flex-wrap gap-2"><Status value={tenant.status} /><Button size="sm" onClick={() => onEnter(tenant.tenant_id)}>Enter organization</Button><Button size="sm" variant="outline" onClick={() => openEdit(tenant)}>Edit</Button><Button size="sm" variant="outline" onClick={() => changeStatus(tenant)}>{tenant.status === "active" ? "Suspend" : "Reactivate"}</Button>{tenant.invitation?.status !== "accepted" ? <Button size="sm" variant="outline" onClick={() => resend(tenant)}>Resend invite</Button> : null}</div></div>) : <Empty title="No organizations match" detail="Clear the search or status filter." />}
-    </CardContent></Card><p className="text-sm text-muted-foreground">Platform actions are audited separately from tenant HR activity.</p>
-{modal ? <Modal title={modal === "create" ? "Create organization" : `Edit ${form.name}`} close={close}><form className="space-y-4" onSubmit={save}><div className="grid gap-3 sm:grid-cols-2">{modal === "create" ? <Field label="Organization ID" required pattern="[a-z0-9][a-z0-9\-]{1,47}" value={form.tenant_id} onChange={(value) => update("tenant_id", value.toLowerCase())} /> : <Field label="Organization ID" value={form.tenant_id} disabled onChange={() => {}} />}<Field label="Organization name" required value={form.name} onChange={(value) => update("name", value)} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Timezone" required value={form.timezone} onChange={(value) => update("timezone", value)} /><Field label="Locale" required value={form.locale} onChange={(value) => update("locale", value)} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Currency" required value={form.currency} onChange={(value) => update("currency", value.toUpperCase())} /><label className="text-sm font-semibold">Week starts<select aria-label="Week starts" value={form.week_start} onChange={(event) => update("week_start", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="0">Sunday</option><option value="1">Monday</option><option value="6">Saturday</option></select></label></div><Field label="Support email" type="email" value={form.support_email} onChange={(value) => update("support_email", value)} />{modal === "create" ? <div className="space-y-3 rounded-xl border bg-muted/30 p-4"><p className="font-semibold">Initial HR administrator</p><Field label="Full name" required value={form.initial_admin.display_name} onChange={(value) => setForm((current) => ({ ...current, initial_admin: { ...current.initial_admin, display_name: value } }))} /><Field label="Email" type="email" required value={form.initial_admin.email} onChange={(value) => setForm((current) => ({ ...current, initial_admin: { ...current, email: value } }))} /><p className="text-xs text-muted-foreground">The administrator receives a one-time invitation link. No password is shown to the platform administrator.</p></div> : null}<Button className="w-full" disabled={busy}>{busy ? "Saving…" : "Save organization"}</Button></form></Modal> : null}
-  </div>;
+  const activeCount = tenants.filter((item) => item.status === "active").length;
+  const hasFilters = Boolean(query.trim()) || status !== "all";
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Platform overview"
+        detail="Manage organizations and who can access them."
+        action={<Button onClick={openCreate}>Create organization</Button>}
+      />
+
+      <p className="text-sm text-[#B3B3B3] tabular-nums">
+        {formatCount(tenants.length, "organization", "organizations")},{" "}
+        {activeCount} active,{" "}
+        {formatCount(access.length, "tenant access assignment", "tenant access assignments")}
+      </p>
+
+      <section aria-labelledby="platform-orgs-title" className="space-y-3">
+        <h2 id="platform-orgs-title" className="sr-only">
+          Organizations
+        </h2>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:w-80">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+              aria-hidden="true"
+            />
+            <input
+              id="platform-org-search"
+              aria-label="Search organizations"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search by name or ID…"
+              className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <select
+              id="platform-org-status"
+              aria-label="Organization status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </div>
+        </div>
+
+        {rows.length ? (
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Organizations"
+            className="overflow-x-auto rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Organization
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Active employees
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Pending requests
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    HR invitation
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1F1F1F]">
+                {rows.map((tenant) => {
+                  const invitationLabel = tenant.invitation?.status
+                    ? `${human(tenant.invitation.status)}${tenant.invitation.email ? ` · ${tenant.invitation.email}` : ""}`
+                    : "Not created";
+                  return (
+                    <tr
+                      key={tenant.tenant_id}
+                      className="transition-colors hover:bg-[#171717]"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-white">{tenant.name}</div>
+                        <div className="mt-1 font-mono text-xs text-[#A3A3A3]">
+                          {tenant.tenant_id}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Status value={tenant.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums text-[#E5E5E5]">
+                        {formatCount(tenant.active_employees, "employee", "employees")}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums text-[#E5E5E5]">
+                        {formatCount(
+                          tenant.pending_requests,
+                          "pending request",
+                          "pending requests",
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-[#D4D4D4]">
+                        {invitationLabel}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => onEnter(tenant.tenant_id)}
+                          >
+                            Enter organization
+                          </Button>
+                          <OrganizationActionsMenu
+                            tenant={tenant}
+                            onEdit={() => openEdit(tenant)}
+                            onChangeStatus={() => changeStatus(tenant)}
+                            onResend={() => resend(tenant)}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty
+            title="No organizations match"
+            detail="Clear or adjust the search or status filter."
+            action={
+              hasFilters ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    setStatus("all");
+                  }}
+                >
+                  Reset filters
+                </Button>
+              ) : null
+            }
+          />
+        )}
+      </section>
+      {modal ? (
+        <Modal
+          title={modal === "create" ? "Create organization" : `Edit ${form.name}`}
+          close={close}
+          maxWidth="max-w-3xl"
+        >
+          <form className="space-y-6" onSubmit={save}>
+            {modalError ? (
+              <p
+                role="alert"
+                className="rounded-[8px] border border-[#5C2323] bg-[#1A1010] px-4 py-3 text-sm text-[#FECACA]"
+              >
+                {modalError}
+              </p>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-3">
+              {modal === "create" ? (
+                <Field
+                  label="Organization ID"
+                  required
+                  autoFocus
+                  compact
+                  pattern="[a-z0-9][a-z0-9\-]{1,47}"
+                  placeholder="e.g. opg-ops"
+                  value={form.tenant_id}
+                  onChange={(value) => update("tenant_id", value.toLowerCase())}
+                />
+              ) : (
+                <Field
+                  label="Organization ID"
+                  compact
+                  value={form.tenant_id}
+                  disabled
+                  onChange={() => {}}
+                />
+              )}
+              <Field
+                label="Organization name"
+                required
+                autoFocus={modal !== "create"}
+                compact
+                placeholder="e.g. OPG Operations"
+                value={form.name}
+                onChange={(value) => update("name", value)}
+              />
+              <Field
+                label="Support email"
+                type="email"
+                compact
+                placeholder="hr@company.com"
+                value={form.support_email}
+                onChange={(value) => update("support_email", value)}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-4">
+              <Field
+                label="Timezone"
+                required
+                compact
+                value={form.timezone}
+                onChange={(value) => update("timezone", value)}
+              />
+              <Field
+                label="Locale"
+                required
+                compact
+                value={form.locale}
+                onChange={(value) => update("locale", value)}
+              />
+              <Field
+                label="Currency"
+                required
+                compact
+                value={form.currency}
+                onChange={(value) => update("currency", value.toUpperCase())}
+              />
+              <label className="block text-sm font-semibold">
+                Week starts
+                <select
+                  aria-label="Week starts"
+                  value={form.week_start}
+                  onChange={(event) => update("week_start", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  <option value="0">Sunday</option>
+                  <option value="1">Monday</option>
+                  <option value="6">Saturday</option>
+                </select>
+              </label>
+            </div>
+            {modal === "create" ? (
+              <div className="space-y-4 rounded-[12px] border border-[#292929] bg-[#161616] p-6">
+                <div>
+                  <p className="text-sm font-semibold text-white">Initial HR administrator</p>
+                  <p className="mt-1 text-xs text-[#A3A3A3]">
+                    Receives a one-time invitation link (no password shown here).
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Full name"
+                    required
+                    compact
+                    placeholder="Alex Morgan"
+                    value={form.initial_admin.display_name}
+                    onChange={(value) =>
+                      setForm((current) => ({
+                        ...current,
+                        initial_admin: { ...current.initial_admin, display_name: value },
+                      }))
+                    }
+                  />
+                  <Field
+                    label="Email"
+                    type="email"
+                    required
+                    compact
+                    placeholder="alex@company.com"
+                    value={form.initial_admin.email}
+                    onChange={(value) =>
+                      setForm((current) => ({
+                        ...current,
+                        initial_admin: { ...current.initial_admin, email: value },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            ) : null}
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="secondary" onClick={close}>
+                Cancel
+              </Button>
+              <Button disabled={busy}>
+                {busy ? "Saving…" : "Save organization"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+    </div>
+  );
 }
 
 function PlatformAccess() {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
-  useEffect(() => { api.platformAccess().then(setRows).catch((failure) => setError(failure.message)); }, []);
-  return <div className="space-y-5"><Header title="Access and roles" detail="Platform assignments and tenant workspaces." />{error ? <ErrorState message={error} retry={() => window.location.reload()} /> : <Card><CardContent className="overflow-x-auto pt-6"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b">{["Administrator","Email","Organization","Tenant role","Status"].map((label) => <th className="p-3" key={label}>{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr className="border-b" key={`${row.platform_user_id}-${row.tenant_id}`}><td className="p-3 font-semibold">{row.display_name}</td><td className="p-3">{row.email}</td><td className="p-3">{row.tenant_id}</td><td className="p-3">{row.roles?.join(", ")}</td><td className="p-3"><Status value={row.status} /></td></tr>)}</tbody></table></CardContent></Card>}</div>;
+  useEffect(() => {
+    api.platformAccess().then(setRows).catch((failure) => setError(failure.message));
+  }, []);
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Access and roles"
+        detail="Platform assignments and tenant workspaces."
+        action={
+          !error ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-4 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+              {rows.length} assignment{rows.length === 1 ? "" : "s"}
+            </span>
+          ) : null
+        }
+      />
+      {error ? (
+        <ErrorState message={error} retry={() => window.location.reload()} />
+      ) : (
+        <section aria-labelledby="platform-access-table-title" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="platform-access-table-title" className="text-base font-bold tracking-tight text-white">
+              Administrator workspace access
+            </h2>
+            <p className="text-xs text-neutral-400">
+              Global platform roles mapped per tenant
+            </p>
+          </div>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="platform-access-table-title"
+            className="overflow-x-auto rounded-3xl border border-white/20 bg-white/[0.08] shadow-[0_24px_60px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <table className="w-full min-w-[640px] border-separate border-spacing-0 text-left text-sm">
+              <thead>
+                <tr className="bg-white/[0.07] text-[11px] font-bold uppercase tracking-[0.14em] text-neutral-300">
+                  {["Administrator", "Email", "Organization", "Tenant role", "Status"].map((label) => (
+                    <th key={label} scope="col" className="border-b border-white/15 px-5 py-4">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {rows.length ? (
+                  rows.map((row) => (
+                    <tr
+                      key={`${row.platform_user_id}-${row.tenant_id}`}
+                      className="transition-colors hover:bg-white/[0.06]"
+                    >
+                      <th scope="row" className="border-b border-white/10 px-5 py-4 font-semibold text-white">
+                        {row.display_name}
+                      </th>
+                      <td className="border-b border-white/10 px-5 py-4 text-neutral-300">
+                        {row.email}
+                      </td>
+                      <td className="border-b border-white/10 px-5 py-4 font-mono text-xs text-neutral-200">
+                        {row.tenant_id}
+                      </td>
+                      <td className="border-b border-white/10 px-5 py-4 text-neutral-200">
+                        {row.roles?.join(", ")}
+                      </td>
+                      <td className="border-b border-white/10 px-5 py-4">
+                        <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
+                          <span
+                            aria-hidden="true"
+                            className={`h-2 w-2 rounded-full ${row.status === "active" ? "bg-emerald-400" : "bg-red-400"}`}
+                          />
+                          {human(row.status)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-sm text-neutral-300">
+                      No platform access assignments found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }
 
 function PlatformAudit() {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState("");
-  useEffect(() => { api.platformAudit().then(setRows).catch(() => setRows([])); }, []);
-  const filtered = rows.filter((row) => `${row.action} ${row.target_type} ${row.target_id}`.toLowerCase().includes(query.toLowerCase()));
-  return <div className="space-y-5"><Header title="Platform audit log" detail="Global organization and access changes." /><Field label="Search platform audit" value={query} onChange={setQuery} />{filtered.length ? <Card><CardContent className="p-0">{filtered.map((row) => <div className="border-b p-4 last:border-0" key={row.event_id}><p className="font-semibold">{human(row.action)}</p><p className="text-sm text-muted-foreground">{row.target_type}: {row.target_id} · {dateTime(row.occurred_at)}</p></div>)}</CardContent></Card> : <Empty title="No platform activity" detail="Global platform events will appear here." />}</div>;
+  useEffect(() => {
+    api.platformAudit().then(setRows).catch(() => setRows([]));
+  }, []);
+  const filtered = rows.filter((row) =>
+    `${row.action} ${row.target_type} ${row.target_id}`.toLowerCase().includes(query.toLowerCase()),
+  );
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Platform audit log"
+        detail="Global organization and access changes. Platform actions are audited separately from tenant HR activity."
+      />
+      <div className="w-full max-w-md">
+        <label htmlFor="platform-audit-search" className="block text-sm font-semibold text-neutral-100">
+          Search platform audit
+        </label>
+        <div className="relative mt-1.5">
+          <Search
+            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
+            aria-hidden="true"
+          />
+          <input
+            id="platform-audit-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by action, target, or ID…"
+            className="h-11 w-full rounded-full border border-white/20 bg-white/[0.08] pl-10 pr-5 text-sm text-white placeholder:text-neutral-400 shadow-sm outline-none backdrop-blur-md transition focus:border-accent focus:bg-white/[0.12] focus:ring-2 focus:ring-accent/40"
+          />
+        </div>
+      </div>
+      {filtered.length ? (
+        <div className="overflow-hidden rounded-3xl border border-white/15 bg-white/[0.07] shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-2xl">
+          <div className="divide-y divide-white/10">
+            {filtered.map((row) => (
+              <div className="px-6 py-4 transition-colors hover:bg-white/[0.04]" key={row.event_id}>
+                <p className="font-semibold text-white">{human(row.action)}</p>
+                <p className="mt-0.5 text-sm text-neutral-300">
+                  {row.target_type}: {row.target_id} · {dateTime(row.occurred_at)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="py-16 text-center">
+          <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-emerald-400/50" aria-hidden="true" />
+          <p className="text-base font-semibold text-white/50">No platform activity</p>
+          <p className="mt-1 text-sm text-white/35">Global platform events will appear here.</p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function PlatformSettings() {
@@ -4799,7 +7380,108 @@ function PlatformSettings() {
   };
   if (error && !rows.length) return <ErrorState message={error} retry={load} />;
   if (!rows.length) return <Loading />;
-  return <div className="space-y-5"><Header title="Platform settings" detail="Tenant defaults and security boundaries." /><Card><CardContent className="space-y-4 pt-6 text-sm"><Row label="Data boundary" value="Platform actions require an explicit tenant context for tenant data." /><Row label="Tenant lifecycle" value="Suspended organizations remain retained for historical reporting." /><Row label="Audit" value="Organization and settings changes are recorded in the platform audit log." /><form className="grid gap-4 border-t pt-5 sm:grid-cols-3" onSubmit={save}><label className="text-sm font-semibold">Organization<select aria-label="Settings organization" value={tenantId} onChange={(event) => selectTenant(event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{rows.map((row) => <option key={row.tenant_id} value={row.tenant_id}>{row.name}</option>)}</select></label><Field label="Minimum coverage" type="number" min="0" value={coverage} onChange={(value) => setCoverage(Number(value))} /><Field label="Overtime warning %" type="number" min="1" max="100" value={warning} onChange={(value) => setWarning(Number(value))} /><div className="sm:col-span-3 flex flex-wrap items-center gap-3"><Button>Save settings</Button>{saved ? <span role="status" className="text-sm font-semibold text-green-700">{saved}</span> : null}{error ? <span role="alert" className="text-sm text-red-700">{error}</span> : null}</div></form></CardContent></Card></div>;
+  return (
+    <div className="space-y-9">
+      <Header
+        title="Platform settings"
+        detail="Tenant defaults and security boundaries."
+      />
+
+      <section
+        aria-label="Platform boundaries"
+        className="grid gap-6 border-b border-white/10 pb-8 sm:grid-cols-3 sm:gap-8"
+      >
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
+            Data boundary
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-300">
+            Platform actions require an explicit tenant context for tenant data.
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
+            Tenant lifecycle
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-300">
+            Suspended organizations remain retained for historical reporting.
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
+            Audit
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-300">
+            Organization and settings changes are recorded in the platform audit log.
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="platform-org-defaults-title" className="space-y-6">
+        <div>
+          <h2
+            id="platform-org-defaults-title"
+            className="text-xl font-bold tracking-tight text-foreground"
+          >
+            Organization defaults
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Choose an organization to adjust minimum coverage and overtime threshold warnings.
+          </p>
+        </div>
+
+        <form className="grid gap-6 sm:grid-cols-3 sm:gap-8" onSubmit={save}>
+          <label className="block text-sm font-semibold text-neutral-100">
+            Organization
+            <select
+              aria-label="Settings organization"
+              value={tenantId}
+              onChange={(event) => selectTenant(event.target.value)}
+              className="glass-select mt-2 h-10 w-full rounded-full border border-white/20 bg-white/[0.08] px-5 text-sm font-medium text-white outline-none transition hover:border-white/35 focus:border-accent focus:bg-white/[0.12] focus:ring-2 focus:ring-accent/40"
+            >
+              {rows.map((row) => (
+                <option key={row.tenant_id} value={row.tenant_id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field
+            label="Minimum coverage"
+            type="number"
+            min="0"
+            shape="pill"
+            value={coverage}
+            onChange={(value) => setCoverage(Number(value))}
+            className="border-white/20 bg-white/[0.08] text-white backdrop-blur-md hover:border-white/35 focus:bg-white/[0.12] focus:ring-accent/40"
+          />
+          <Field
+            label="Overtime warning %"
+            type="number"
+            min="1"
+            max="100"
+            shape="pill"
+            value={warning}
+            onChange={(value) => setWarning(Number(value))}
+            className="border-white/20 bg-white/[0.08] text-white backdrop-blur-md hover:border-white/35 focus:bg-white/[0.12] focus:ring-accent/40"
+          />
+          <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-3">
+            <Button className="rounded-full px-6 font-bold">Save settings</Button>
+            {saved ? (
+              <span role="status" className="text-sm font-semibold text-emerald-400">
+                {saved}
+              </span>
+            ) : null}
+            {error ? (
+              <span role="alert" className="text-sm font-medium text-red-400">
+                {error}
+              </span>
+            ) : null}
+          </div>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function OrganizationOverview({ data, onNavigate }) {
@@ -4818,26 +7500,45 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
   const platformGlobal = user.actor_kind === "platform" && !user.active_tenant_id;
   const isHr = user.roles?.includes("HR Manager") || role === "HR Manager";
   const isManager = user.roles?.includes("Reporting Manager") || role === "Reporting Manager";
-  const [page, setPage] = useState(
-    () => routePageFromHash() || (platformGlobal ? "platform-overview" : "dashboard"),
+  const [page, setPage] = useState(() => {
+    const initial = routePageFromHash() || (platformGlobal ? "platform-overview" : "dashboard");
+    return initial === "attendance" || initial === "leave" ? "calendar" : initial;
+  });
+  const [calendarTab, setCalendarTab] = useState(() =>
+    routePageFromHash() === "leave" ? "leave" : "attendance",
   );
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
-  const teamPages = new Set([
-    "team-dashboard",
-    "approvals",
-    "whos-in",
-    "team-calendar",
-    "alerts",
-  ]);
-  const [scope, setScope] = useState(() =>
-    teamPages.has(routePageFromHash()) ? "team" : "myself",
-  );
+  const logoutDialogRef = useRef(null);
+  const openLogoutConfirm = () => {
+    logoutDialogRef.current?.showModal();
+  };
+  const closeLogoutConfirm = () => {
+    logoutDialogRef.current?.close();
+  };
+  const confirmLogout = async () => {
+    closeLogoutConfirm();
+    await logout();
+  };
   const [groups, setGroups] = useState({ workspace: true, team: true, organization: true, platform: true });
   useEffect(() => {
-    document.title = `${human(page)} · Time & Leave Tracker`;
-  }, [page]);
+    const syncFromHash = () => {
+      const next = routePageFromHash();
+      if (!next) return;
+      if (next === "attendance" || next === "leave") {
+        setCalendarTab(next);
+        setPage("calendar");
+        return;
+      }
+      setPage(next);
+    };
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+  useEffect(() => {
+    document.title = `${page === "calendar" ? `Calendar · ${calendarTab === "leave" ? "Leaves" : "Attendance"}` : human(page)} · Time & Leave Tracker`;
+  }, [page, calendarTab]);
   useEffect(() => {
     if (platformGlobal && !page.startsWith("platform-")) setPage("platform-overview");
     if (!platformGlobal && page.startsWith("platform-")) setPage("dashboard");
@@ -4880,11 +7581,11 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     );
   }
   const navGroups = platformGlobal
-    ? [{ id: "platform", label: "Platform", items: [["platform-overview", "Overview", LayoutDashboard], ["platform-access", "Access & Roles", ShieldCheck], ["platform-audit", "Audit Log", ShieldCheck], ["platform-settings", "Settings", ShieldCheck]] }]
+    ? [{ id: "platform", label: "Platform", items: [["platform-overview", "Overview", Globe], ["platform-access", "Access & Roles", KeyRound], ["platform-audit", "Audit Log", ScrollText], ["platform-settings", "Settings", Settings]] }]
     : [
-        { id: "workspace", label: "My workspace", items: [["dashboard", "Dashboard", LayoutDashboard], ["attendance", "Attendance", Clock3], ["leave", "Leave", Palmtree], ["holidays", "Holidays", CalendarDays], ["profile", "Profile", UserRound]] },
-        ...(isManager || isHr ? [{ id: "team", label: "Team", items: [["team-dashboard", "Team dashboard", LayoutDashboard], ["approvals", "Approvals", ClipboardCheck], ["whos-in", "Who’s in", Users], ["team-calendar", "Team leave calendar", CalendarDays], ["alerts", "Reports & alerts", AlertCircle]] }] : []),
-        ...(isHr ? [{ id: "organization", label: "Organization", items: [["organization", "Overview", LayoutDashboard], ["departments", "Departments", Users], ["jobs", "Jobs & policies", ShieldCheck], ["directory", "Directory", Users], ["policies", "Leave policies", ShieldCheck], ["overrides", "Overrides", ClipboardCheck], ["reports", "Reports", LayoutDashboard], ["audit", "Audit", ShieldCheck]] }] : []),
+        { id: "workspace", label: "My workspace", items: [["dashboard", "Dashboard", LayoutDashboard], ["calendar", "Calendar", CalendarDays], ["holidays", "Holidays", Palmtree], ["profile", "Profile", UserRound]] },
+        ...(isManager || isHr ? [{ id: "team", label: "Team", items: [["team-dashboard", "Team dashboard", Activity], ["approvals", "Approvals", ClipboardCheck], ["whos-in", "Who’s in", UserCheck], ["team-calendar", "Team leave calendar", CalendarRange], ["alerts", "Reports & alerts", BellRing]] }] : []),
+        ...(isHr ? [{ id: "organization", label: "Organization", items: [["organization", "Overview", Building2], ["departments", "Departments", Network], ["jobs", "Jobs & policies", Briefcase], ["directory", "Directory", Users], ["policies", "Leave policies", FileCheck2], ["overrides", "Overrides", SlidersHorizontal], ["reports", "Reports", BarChart3], ["audit", "Audit", ShieldCheck]] }] : []),
       ];
   const employee =
     data.employees.find((item) => item.employee_id === user.employee_id) ||
@@ -4899,11 +7600,38 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
         (item) =>
           item.employee_id === employee.employee_id && item.status === "open",
       );
+      const todayKey = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tenant?.timezone || "UTC",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+        .format(new Date())
+        .replaceAll("/", "-");
+      const hasSessionToday = data["attendance-sessions"].some(
+        (item) =>
+          item.employee_id === employee.employee_id &&
+          item.status === "closed" &&
+          new Intl.DateTimeFormat("en-CA", {
+            timeZone: tenant?.timezone || "UTC",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          })
+            .format(new Date(item.clock_in_at))
+            .replaceAll("/", "-") === todayKey,
+      );
       await api.transition(
         `/attendance-sessions/${open ? "clock-out" : "clock-in"}`,
       );
-      notify(open ? "Clocked out successfully." : "Clocked in successfully.");
-      await refresh();
+      notify(
+        open
+          ? "Clocked out successfully."
+          : hasSessionToday
+            ? "Work session resumed."
+            : "Clocked in successfully.",
+      );
+      await refresh({ background: true });
     } catch (e) {
       notify(e.message, "error");
     } finally {
@@ -4911,8 +7639,14 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     }
   };
   const choose = (value) => {
-    setPage(value);
     setMobile(false);
+    if (value === "attendance" || value === "leave") {
+      setCalendarTab(value);
+      setPage("calendar");
+      window.location.hash = `/app/${value}`;
+      return;
+    }
+    setPage(value);
     window.location.hash = `/app/${value}`;
   };
   const enterTenant = async (tenantId) => {
@@ -4955,26 +7689,21 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
         tenant={tenant}
       />
     );
-  else if (page === "attendance")
+  else if (page === "calendar" || page === "attendance" || page === "leave")
     content = (
-      <Attendance
+      <CalendarWorkspace
+        tab={calendarTab}
+        onTabChange={(nextTab) => {
+          setCalendarTab(nextTab);
+          window.history.replaceState(null, "", `#/app/${nextTab === "leave" ? "leave" : "attendance"}`);
+        }}
         data={data}
         employee={employee}
         refresh={refresh}
         notify={notify}
-        canWrite={canClock}
+        canWriteAttendance={canClock}
         canRequestOvertime={user.capabilities.includes("overtime-requests:write")}
-        tenant={tenant}
-      />
-    );
-  else if (page === "leave")
-    content = (
-      <Leave
-        data={data}
-        employee={employee}
-        refresh={refresh}
-        notify={notify}
-        canWrite={canRequestLeave}
+        canWriteLeave={canRequestLeave}
         tenant={tenant}
       />
     );
@@ -5013,161 +7742,180 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
   else if (page === "audit") content = <Audit data={data} notify={notify} />;
   else content = <Empty title="Page unavailable" detail="Choose a workspace page from the navigation." />;
   return (
-    <div className="min-h-screen bg-[#fffaf2]">
+    <div className="workspace-dark relative min-h-screen bg-[#0A0A0A] text-white">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_40%_at_55%_-10%,rgba(255,255,255,0.035),transparent)]" />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-hidden border-r bg-[#2a120c] p-5 text-white transition-transform lg:translate-x-0 ${mobile ? "translate-x-0" : "-translate-x-full"}`}
+        className={`glass-surface fixed inset-y-0 left-0 z-40 flex w-60 flex-col overflow-hidden rounded-r-[20px] border-r p-4 text-white transition-transform duration-200 ease-out lg:translate-x-0 ${mobile ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="flex items-center justify-between">
+        <div className="relative flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary font-bold">
+            <div className="grid h-10 w-10 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1A1A1A] font-bold text-white">
               TL
             </div>
             <div>
               <b>Time & Leave</b>
-              <p className="text-xs text-orange-100/60">{role}</p>
+              <p className="text-xs text-[#A8A8A8]">{role}</p>
             </div>
           </div>
           <button
-            className="lg:hidden"
+            className="rounded-[8px] p-2 text-[#D4D4D4] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
             onClick={() => setMobile(false)}
             aria-label="Close navigation"
           >
-            <X />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <nav className="mt-8 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-label="Primary navigation">
+        {user.actor_kind === "platform" && user.active_tenant_id ? (
+          <div className="relative mt-4 flex items-center justify-between gap-2 rounded-[12px] border border-white/10 bg-white/[0.04] px-3 py-2">
+            <span className="truncate text-xs font-semibold text-[#E5E5E5]">
+              {tenant?.name || user.active_tenant_id}
+            </span>
+            <button
+              type="button"
+              onClick={exitTenant}
+              className="shrink-0 rounded-[8px] border border-[#2E2E2E] bg-[#1C1C1C] px-2 py-1 text-xs font-semibold text-[#F5F5F5] transition-colors hover:border-[#404040] hover:bg-[#242424] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Exit organization
+            </button>
+          </div>
+        ) : null}
+        <nav className="relative mt-6 min-h-0 flex-1 space-y-6 overflow-y-auto pr-1" aria-label="Primary navigation">
           {navGroups.map((group) => (
             <section key={group.id}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between px-2 pb-1 text-left text-[10px] font-bold uppercase tracking-[.16em] text-orange-100/60"
-                aria-expanded={groups[group.id]}
-                onClick={() => setGroups((current) => ({ ...current, [group.id]: !current[group.id] }))}
-              >
-                {group.label}<span aria-hidden="true">{groups[group.id] ? "−" : "+"}</span>
-              </button>
-              {groups[group.id] && <div className="space-y-1">
-                {group.items.map(([id, label, Icon]) => (
-                  <button
-                    key={id}
-                    onClick={() => choose(id)}
-                    className={`flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${page === id ? "bg-primary !text-white" : "text-orange-50/75 hover:bg-white/10 hover:text-white"}`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className={`truncate ${page === id ? "!text-white" : ""}`}>{label}</span>
-                  </button>
-                ))}
-              </div>}
+              {group.id === "platform" ? (
+                <p className="px-3 pb-2 text-xs font-medium text-[#A8A8A8]">
+                  Platform
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between px-3 pb-2 text-left text-xs font-medium text-[#A8A8A8] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-[8px]"
+                  aria-expanded={groups[group.id]}
+                  onClick={() => setGroups((current) => ({ ...current, [group.id]: !current[group.id] }))}
+                >
+                  {group.label}
+                  <span aria-hidden="true">{groups[group.id] ? "−" : "+"}</span>
+                </button>
+              )}
+              {(group.id === "platform" || groups[group.id]) && (
+                <div className="space-y-1">
+                  {group.items.map(([id, label, Icon]) => {
+                    const active = page === id;
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => choose(id)}
+                        aria-current={active ? "page" : undefined}
+                        className={`group flex w-full min-w-0 items-center gap-3 rounded-[8px] px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-[#141414] ${active ? "bg-white/[0.08] font-semibold text-white" : "font-medium text-[#B8B8B8] hover:bg-white/[0.05] hover:text-white"}`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 shrink-0 transition-colors ${active ? "text-accent" : "text-[#A3A3A3] group-hover:text-white"}`}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           ))}
         </nav>
-        <div className="mt-4 shrink-0 rounded-xl border border-white/10 bg-white/5 p-3">
-          <p className="truncate font-semibold">{user.display_name}</p>
-          <p className="truncate text-xs text-orange-100/60">{user.email}</p>
+        <div className="relative mt-4 flex shrink-0 items-center justify-between gap-2 border-t border-white/10 pt-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1B1B1B] text-xs font-semibold text-[#E5E5E5]">
+              {initials(user.display_name)}
+            </span>
+            <p className="truncate text-sm font-medium text-white">{user.display_name}</p>
+          </div>
           <button
-            onClick={logout}
-            className="mt-3 flex items-center gap-2 text-sm font-semibold text-orange-100 hover:text-white"
+            type="button"
+            onClick={openLogoutConfirm}
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#B8B8B8] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <LogOut className="h-4 w-4" />
-            Sign out
+            <LogOut className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </aside>
       {mobile && (
         <button
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
           onClick={() => setMobile(false)}
           aria-label="Close navigation overlay"
         />
       )}
-      <div className="lg:pl-72">
-        <header className="sticky top-0 z-20 flex min-w-0 h-16 items-center justify-between gap-3 border-b bg-[#fffaf2]/90 px-4 backdrop-blur sm:px-7">
-          <button
-            className="grid h-11 w-11 shrink-0 place-items-center lg:hidden"
-            onClick={() => setMobile(true)}
-            aria-label="Open navigation"
-          >
-            <Menu />
-          </button>
-          <div className="hidden sm:block">
-            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-              {tenant?.name || "Organization"}
+      <div className="relative lg:pl-60">
+        {platformGlobal ? (
+          <header className="glass-surface sticky top-0 z-20 flex h-12 items-center gap-3 border-b px-4 lg:hidden">
+            <button
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              onClick={() => setMobile(true)}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span className="text-sm font-semibold text-white">{human(page)}</span>
+          </header>
+        ) : (
+          <header className="glass-surface sticky top-0 z-20 flex h-16 min-w-0 items-center justify-center border-b px-4 sm:px-8">
+            <button
+              className="absolute left-4 grid h-10 w-10 shrink-0 place-items-center rounded-[8px] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
+              onClick={() => setMobile(true)}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <div
+              className="text-center text-sm font-semibold text-[#D4D4D4]"
+              aria-label="Current local date and time"
+            >
+              <LocalDateTime />
+            </div>
+          </header>
+        )}
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-8">
+          <div key={page}>{content}</div>
+        </main>
+      </div>
+      <dialog
+        ref={logoutDialogRef}
+        aria-labelledby="logout-confirm-title"
+        closedby="any"
+        className="glass-surface m-auto w-[calc(100%-2rem)] max-w-sm rounded-[20px] border p-6 text-white"
+      >
+        <div className="flex items-start gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1C1C1C] text-white">
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 id="logout-confirm-title" className="text-lg font-semibold text-white">
+              Sign out of OPG Workforce?
+            </h2>
+            <p className="mt-1 text-sm text-[#B3B3B3]">
+              You will need to sign in again to access your workspace.
             </p>
           </div>
-          <div className="hidden shrink-0 text-right text-sm font-semibold text-muted-foreground sm:block" aria-label="Current local date and time">
-            <LocalDateTime />
-          </div>
-          {user.actor_kind === "platform" && user.active_tenant_id && <Button variant="outline" size="sm" onClick={exitTenant}>Exit organization</Button>}
-          {(isManager || isHr) && !platformGlobal && (
-            <>
-            <select
-              aria-label="Current scope"
-              value={scope}
-              onChange={(event) => {
-                const next = event.target.value;
-                setScope(next);
-                choose(next === "myself" ? "dashboard" : next === "team" ? "team-dashboard" : "organization");
-              }}
-              className="h-11 min-w-0 max-w-[160px] rounded-lg border bg-white px-2 text-base font-semibold sm:hidden"
-            >
-              <option value="myself">Myself</option>
-              <option value="team">Team</option>
-              {isHr && <option value="organization">Organization</option>}
-            </select>
-            <div className="hidden rounded-lg border bg-white p-1 sm:flex" aria-label="Current scope">
-              <button
-                aria-pressed={scope === "myself"}
-                onClick={() => {
-                  setScope("myself");
-                  choose("dashboard");
-                }}
-                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${scope === "myself" ? "bg-primary text-white" : "text-muted-foreground"}`}
-              >
-                Myself
-              </button>
-              <button
-                aria-pressed={scope === "team"}
-                onClick={() => {
-                  setScope("team");
-                  choose("team-dashboard");
-                }}
-                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${scope === "team" ? "bg-primary text-white" : "text-muted-foreground"}`}
-              >
-                Team
-              </button>
-              {isHr && <button
-                aria-pressed={scope === "organization"}
-                onClick={() => {
-                  setScope("organization");
-                  choose("organization");
-                }}
-                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${scope === "organization" ? "bg-primary text-white" : "text-muted-foreground"}`}
-              >
-                Organization
-              </button>}
-            </div>
-            </>
-          )}
-          <div className="flex shrink-0 items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-bold">{user.display_name}</p>
-              <p className="text-xs text-muted-foreground">{role}</p>
-            </div>
-            <div className="grid h-9 w-9 place-items-center rounded-full bg-secondary text-sm font-bold">
-              {initials(user.display_name)}
-            </div>
-          </div>
-        </header>
-        <main className="mx-auto max-w-7xl p-4 sm:p-7 lg:p-9">{content}</main>
-      </div>
-      {toast && (
-        <div
-          role={toast.type === "error" ? "alert" : "status"}
-          className={`fixed bottom-5 right-5 z-[60] max-w-sm rounded-xl px-4 py-3 text-sm font-semibold shadow-xl ${toast.type === "error" ? "bg-red-700 text-white" : "bg-[#2a120c] text-white"}`}
-        >
-          {toast.message}
         </div>
-      )}
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            autoFocus
+            onClick={closeLogoutConfirm}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={confirmLogout}
+          >
+            Sign out
+          </Button>
+        </div>
+      </dialog>
+      <Toast toast={toast} />
     </div>
   );
 }
@@ -5176,10 +7924,16 @@ function InvitationAccept({ onLogin, passwordReset = false }) {
   const token = new URLSearchParams(window.location.hash.split("?")[1] || "").get("token") || "";
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
+    if (password.length < 12) {
+      setError("Use at least 12 characters for your password.");
+      return;
+    }
     if (password !== confirm) {
       setError("The passwords do not match.");
       return;
@@ -5199,9 +7953,163 @@ function InvitationAccept({ onLogin, passwordReset = false }) {
     }
   };
   const title = passwordReset ? "Reset your password" : "Set up your account";
-  const detail = passwordReset ? "Choose a new password for your account." : "Create a password to activate your account.";
+  const detail = passwordReset
+    ? "Choose a strong new password to regain access to your workspace."
+    : "Create a password to activate your organization account.";
   const action = passwordReset ? "Reset password" : "Activate account";
-  return <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#fff8ed] p-5"><Card className="relative w-full max-w-md border-orange-200/70 shadow-2xl shadow-orange-950/10"><CardHeader><div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-primary font-bold text-white">TL</div><div><p className="text-sm font-semibold text-primary">OPG Workforce</p><p className="text-xs text-muted-foreground">{passwordReset ? "Password reset" : "Organization invitation"}</p></div></div><div><h1 className="text-3xl">{title}</h1><CardDescription className="mt-2">{detail}</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}>{!token ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">This {passwordReset ? "password reset" : "invitation"} link is missing its token.</p> : null}<Field label="Password" type="password" minLength="12" required value={password} onChange={setPassword} /><Field label="Confirm password" type="password" minLength="12" required value={confirm} onChange={setConfirm} />{error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}<Button className="w-full" disabled={busy || !token}>{busy ? (passwordReset ? "Resetting…" : "Activating…") : action}</Button></form></CardContent></Card></main>;
+  return (
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0A0A0A] p-5 text-white sm:p-8">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(255,191,0,0.22),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_85%,rgba(255,191,0,0.09),transparent_50%)]" />
+      <section
+        aria-label={title}
+        className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 bg-white/[0.08] p-8 shadow-[0_28px_70px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-2xl sm:p-10"
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/[0.08] to-transparent" />
+        <div className="relative">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="grid h-11 w-11 place-items-center rounded-xl bg-accent font-bold text-accent-foreground shadow-sm">
+                TL
+              </div>
+              <div>
+                <p className="text-sm font-bold leading-tight text-white">OPG Workforce</p>
+                <p className="text-xs text-neutral-300">
+                  {passwordReset ? "Password reset" : "Organization invitation"}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold text-neutral-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+              Secure link
+            </span>
+          </div>
+
+          <div className="mt-8">
+            <h1 className="text-3xl tracking-tight text-white sm:text-4xl">{title}</h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-neutral-300">{detail}</p>
+          </div>
+
+          <form className="mt-8 space-y-6" onSubmit={submit} noValidate>
+            {!token ? (
+              <div
+                role="alert"
+                className="flex gap-2.5 rounded-2xl border border-red-400/40 bg-red-500/15 p-3.5 text-sm text-red-200"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>This {passwordReset ? "password reset" : "invitation"} link is missing its token.</span>
+              </div>
+            ) : null}
+
+            <div>
+              <label className="block text-sm font-semibold text-neutral-100" htmlFor="reset-password">
+                Password<span aria-hidden="true" className="ml-1 text-accent">*</span>
+              </label>
+              <div className="relative mt-2">
+                <input
+                  id="reset-password"
+                  name="password"
+                  autoComplete="new-password"
+                  enterKeyHint="next"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Enter at least 12 characters"
+                  minLength={12}
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError("");
+                  }}
+                  className="h-12 w-full rounded-full border border-white/20 bg-white/10 pl-5 pr-12 text-sm text-white placeholder:text-neutral-400 outline-none transition focus:border-accent focus:bg-white/[0.14] focus:ring-2 focus:ring-accent/50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <p className="mt-2 px-2 text-xs text-neutral-400">Minimum 12 characters required.</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-neutral-100" htmlFor="reset-confirm-password">
+                Confirm password<span aria-hidden="true" className="ml-1 text-accent">*</span>
+              </label>
+              <div className="relative mt-2">
+                <input
+                  id="reset-confirm-password"
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  type={showConfirm ? "text" : "password"}
+                  placeholder="Re-enter your new password"
+                  minLength={12}
+                  required
+                  value={confirm}
+                  onChange={(e) => {
+                    setConfirm(e.target.value);
+                    setError("");
+                  }}
+                  className="h-12 w-full rounded-full border border-white/20 bg-white/10 pl-5 pr-12 text-sm text-white placeholder:text-neutral-400 outline-none transition focus:border-accent focus:bg-white/[0.14] focus:ring-2 focus:ring-accent/50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((visible) => !visible)}
+                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  aria-pressed={showConfirm}
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {error ? (
+              <div
+                role="alert"
+                className="flex gap-2.5 rounded-2xl border border-red-400/40 bg-red-500/15 p-3.5 text-sm text-red-200"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            ) : null}
+
+            <div className="pt-1">
+              <Button
+                type="submit"
+                disabled={busy || !token}
+                className="h-12 w-full rounded-full bg-accent font-bold text-accent-foreground shadow-lg shadow-black/25 hover:bg-accent/90"
+              >
+                {busy ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" /> {passwordReset ? "Resetting…" : "Activating…"}
+                  </>
+                ) : (
+                  <>
+                    {action} <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </div>
+          </form>
+
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-5 text-xs text-neutral-400">
+            <span>OPG Time &amp; Leave Tracker</span>
+            <a
+              href="#/login"
+              className="font-semibold text-accent no-underline transition-colors hover:text-accent/80"
+            >
+              Back to sign in
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }
 
 function App() {
@@ -5211,7 +8119,7 @@ function App() {
   const [data, setData] = useState(emptyData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ background = false } = {}) => {
     if (!user) return;
     if (user.actor_kind === "platform" && !user.active_tenant_id) {
       setData(emptyData);
@@ -5219,7 +8127,7 @@ function App() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!background) setLoading(true);
     setError("");
     try {
       const selectedResources = user.capabilities.includes("users:write")
@@ -5289,7 +8197,7 @@ function App() {
   };
   if (checking)
     return (
-      <main className="grid min-h-screen place-items-center bg-[#fff8ed]">
+      <main className="grid min-h-screen place-items-center bg-background">
         <div className="text-center">
           <h1 className="sr-only">Restoring secure session</h1>
           <RefreshCw className="mx-auto h-8 w-8 animate-spin text-primary" />
@@ -5301,6 +8209,7 @@ function App() {
     );
   const isInvitationRoute = hash.startsWith("#/accept-invitation");
   const isPasswordResetRoute = hash.startsWith("#/reset-password");
+  const isForgotPasswordRoute = hash.startsWith("#/forgot-password");
   const isRegistrationRoute = hash.startsWith("#/register");
   return isPasswordResetRoute ? (
     <InvitationAccept onLogin={setUser} passwordReset />
@@ -5314,6 +8223,8 @@ function App() {
       logout={logout}
       onContextChange={setUser}
     />
+  ) : isForgotPasswordRoute ? (
+    <ForgotPassword />
   ) : isRegistrationRoute ? (
     <TenantRegistration onLogin={setUser} />
   ) : isInvitationRoute ? (

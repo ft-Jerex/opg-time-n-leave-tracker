@@ -1,8 +1,10 @@
 import { pool } from "../config/database.js";
 import {
   authenticate,
+  authenticateDevUser,
   acceptInvitation as acceptInvitationService,
   changePassword as changePasswordService,
+  requestPasswordReset,
   issueSession,
   issueCsrf,
   signCsrf,
@@ -95,6 +97,26 @@ export const changePassword = async (req) => {
     req.body?.current_password,
     req.body?.new_password,
   );
+};
+
+export const forgotPassword = async (req) => {
+  const origin = req.get("origin");
+  const isLocalDevOrigin =
+    process.env.NODE_ENV !== "production" &&
+    typeof origin === "string" &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const baseUrl =
+    process.env.INVITATION_BASE_URL?.trim() ||
+    (isLocalDevOrigin ? origin : `${req.protocol}://${req.get("host")}`);
+  return requestPasswordReset(req.body?.email, baseUrl);
+};
+
+export const devLogin = async (req, res) => {
+  if (process.env.NODE_ENV !== "development")
+    throw new HttpError(404, "Not Found", "Not found.");
+  const actor = await authenticateDevUser(pool, req.body?.email);
+  clearLoginRateLimit(req);
+  return authPayload(actor, setAuthCookies(res, actor));
 };
 
 export const me = async (req) => {

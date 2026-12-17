@@ -97,6 +97,19 @@ export const api = {
       method: "POST",
       body: { email, password },
     }),
+  devLogin: (email: string) =>
+    request<AuthContext>("/auth/dev-login", {
+      method: "POST",
+      body: { email },
+    }),
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string; dev_reset_url?: string; dev_not_found?: boolean }>(
+      "/auth/forgot-password",
+      {
+        method: "POST",
+        body: { email },
+      },
+    ),
   registerTenant: (body: Record<string, unknown>) =>
     request<AuthContext>("/auth/register-tenant", {
       method: "POST",
