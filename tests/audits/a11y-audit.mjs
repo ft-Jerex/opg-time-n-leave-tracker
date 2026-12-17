@@ -67,7 +67,6 @@ for (const scenario of [
       "Approvals",
       "Who’s in",
       "Team leave calendar",
-      "Reports & alerts",
     ],
   },
   {
