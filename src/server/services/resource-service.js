@@ -312,6 +312,8 @@ export const createResource = (resource) => async (req) =>
         throw new HttpError(403, "Forbidden", "Employees may only submit overtime for themselves.");
     }
     validateEntity(entityName, payload);
+    if (resource === "leave-requests" && payload.status !== "draft")
+      throw new HttpError(422, "Invalid Leave Request", "New leave requests must start as drafts.");
     if (employeeResources.has(resource))
       await assertEmployeeScope(client, req, payload.employee_id);
     await assertDomainInvariants(client, resource, req.tenantId, payload);
@@ -370,6 +372,11 @@ export const replaceResource = (resource) => async (req) =>
       tenant_id: req.tenantId,
     };
     validateEntity(entityName, payload);
+    if (resource === "leave-requests") {
+      const current = await repository.findOne(client, resource, req.tenantId, req.params.id, { forUpdate: true });
+      if (current.status !== "draft" || payload.status !== "draft")
+        throw new HttpError(422, "Invalid Leave Request", "Only draft leave requests can be edited.");
+    }
     if (employeeResources.has(resource))
       await assertEmployeeScope(client, req, payload.employee_id);
     await assertDomainInvariants(

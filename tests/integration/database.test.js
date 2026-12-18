@@ -262,6 +262,88 @@ test(
   const hr = request.agent(app);
   const hrLogin = await hr.post("/api/v1/auth/login").send({ email: "hr@dev.local", password: process.env.SEED_HR_PASSWORD || process.env.SEED_ADMIN_PASSWORD });
   assert.equal(hrLogin.status, 200);
+  const unpaidTypeId = `test-unpaid-${Date.now()}`;
+  await pool.query(
+    `INSERT INTO leave_types (leave_type_id,tenant_id,name,code,unit,is_paid,color,status)
+     VALUES ($1,'northstar','Unpaid correction test','LWP','days',false,'#777777','active')`,
+    [unpaidTypeId],
+  );
+  await pool.query(
+    `INSERT INTO job_leave_policies
+      (policy_id,tenant_id,job_id,leave_type_id,annual_allotment,accrual_rule,carry_over_limit,
+       allow_negative,allow_partial_day,counting_rule,request_window,documentation_rule,effective_from,status)
+     VALUES ($1,'northstar','ns-coordinator',$2,10,'{}',0,false,true,'{}','{}','{}','2025-01-01','active')`,
+    [`policy-${unpaidTypeId}`, unpaidTypeId],
+  );
+  await pool.query(
+    `INSERT INTO leave_balances
+      (balance_id,tenant_id,employee_id,leave_type_id,period,accrued,carried_over,
+       manual_adjustments,used,pending,remaining,unit,as_of)
+     VALUES ($1,'northstar','ns-morgan',$2,'2026',10,0,0,0,0,10,'days','2026-01-01')`,
+    [`balance-${unpaidTypeId}`, unpaidTypeId],
+  );
+  const unpaidLeave = await hr.post("/api/v1/hr/leave-overrides").set("x-csrf-token", hrLogin.body.csrf_token).send({
+    employee_id: "ns-morgan", leave_type_id: unpaidTypeId, start_date: "2026-08-04", end_date: "2026-08-04",
+    reason: "Past unpaid leave for reclassification test",
+  });
+  assert.equal(unpaidLeave.status, 201);
+  const paidBeforeCorrection = await pool.query(
+    "SELECT used,remaining FROM leave_balances WHERE tenant_id='northstar' AND employee_id='ns-morgan' AND leave_type_id='ns-annual' ORDER BY as_of DESC LIMIT 1",
+  );
+  const correctionPath = `/api/v1/hr/leave-requests/${unpaidLeave.body.request.request_id}/reclassify`;
+  const forbiddenCorrection = await user.post(correctionPath).set("x-csrf-token", userCsrf).set("if-match", "1").send({
+    leave_type_id: "ns-annual", reason: "Employee cannot reclassify leave",
+  });
+  assert.equal(forbiddenCorrection.status, 403);
+  const missingVersionCorrection = await hr.post(correctionPath).set("x-csrf-token", hrLogin.body.csrf_token).send({
+    leave_type_id: "ns-annual", reason: "Missing version",
+  });
+  assert.equal(missingVersionCorrection.status, 428);
+  await pool.query(
+    "UPDATE leave_balances SET remaining=0 WHERE tenant_id='northstar' AND employee_id='ns-morgan' AND leave_type_id='ns-annual'",
+  );
+  const insufficientCorrection = await hr.post(correctionPath).set("x-csrf-token", hrLogin.body.csrf_token).set("if-match", "1").send({
+    leave_type_id: "ns-annual", reason: "Should reject insufficient paid leave",
+  });
+  assert.equal(insufficientCorrection.status, 422);
+  await pool.query(
+    "UPDATE leave_balances SET remaining=$1 WHERE tenant_id='northstar' AND employee_id='ns-morgan' AND leave_type_id='ns-annual'",
+    [paidBeforeCorrection.rows[0].remaining],
+  );
+  const correctedLeave = await hr.post(correctionPath).set("x-csrf-token", hrLogin.body.csrf_token).set("if-match", "1").send({
+    leave_type_id: "ns-annual", reason: "Approved PTO correction",
+  });
+  assert.equal(correctedLeave.status, 200);
+  assert.equal(correctedLeave.body.status, "approved");
+  assert.equal(correctedLeave.body.leave_type_id, "ns-annual");
+  assert.equal(correctedLeave.body.version, 2);
+  const correctionBalances = await pool.query(
+    "SELECT leave_type_id,used,remaining FROM leave_balances WHERE tenant_id='northstar' AND employee_id='ns-morgan' AND leave_type_id IN ($1,'ns-annual') ORDER BY leave_type_id",
+    [unpaidTypeId],
+  );
+  const unpaidBalance = correctionBalances.rows.find((row) => row.leave_type_id === unpaidTypeId);
+  const paidBalance = correctionBalances.rows.find((row) => row.leave_type_id === "ns-annual");
+  assert.equal(Number(unpaidBalance.used), 0);
+  assert.equal(Number(unpaidBalance.remaining), 10);
+  assert.equal(Number(paidBalance.used), Number(paidBeforeCorrection.rows[0].used) + 1);
+  assert.equal(Number(paidBalance.remaining), Number(paidBeforeCorrection.rows[0].remaining) - 1);
+  const correctionLedger = await pool.query(
+    "SELECT leave_type_id,entry_type,amount FROM leave_ledger_entries WHERE tenant_id='northstar' AND source_id=$1 ORDER BY entry_type,leave_type_id",
+    [unpaidLeave.body.request.request_id],
+  );
+  assert.deepEqual(correctionLedger.rows.map((row) => [row.leave_type_id, row.entry_type, Number(row.amount)]), [
+    [unpaidTypeId, "reversal", 1], ["ns-annual", "usage", -1], [unpaidTypeId, "usage", -1],
+  ]);
+  const correctionAudit = await pool.query(
+    "SELECT reason,metadata FROM audit_events WHERE tenant_id='northstar' AND target_id=$1 AND action='leave_reclassified'",
+    [unpaidLeave.body.request.request_id],
+  );
+  assert.equal(correctionAudit.rowCount, 1);
+  assert.equal(correctionAudit.rows[0].reason, "Approved PTO correction");
+  assert.equal(correctionAudit.rows[0].metadata.from_leave_type_id, unpaidTypeId);
+  assert.equal(correctionAudit.rows[0].metadata.to_leave_type_id, "ns-annual");
+  assert.equal((await hr.post(correctionPath).set("x-csrf-token", hrLogin.body.csrf_token).set("if-match", "1").send({ leave_type_id: "ns-annual", reason: "Stale correction" })).status, 409);
+  assert.equal((await hr.put(`/api/v1/leave-requests/${unpaidLeave.body.request.request_id}`).set("x-csrf-token", hrLogin.body.csrf_token).set("if-match", "2").send({ ...correctedLeave.body, leave_type_id: unpaidTypeId })).status, 422);
   const leaveOverrideBalanceBefore = await pool.query(
     "SELECT remaining,used FROM leave_balances WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id=$3 ORDER BY as_of DESC LIMIT 1",
     ["northstar", "ns-morgan", "ns-annual"],

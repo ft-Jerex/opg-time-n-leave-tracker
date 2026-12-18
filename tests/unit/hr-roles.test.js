@@ -25,6 +25,7 @@ test("portal roles resolve only to server-defined capabilities", () => {
     assert.ok(roleCapabilities["Reporting Manager"].includes(employeeCapability));
     assert.ok(roleCapabilities["HR Manager"].includes(employeeCapability));
   }
+  assert.ok(roleCapabilities["HR Manager"].includes("leave:override"));
 });
 
 test("stored capabilities resolve to the role shown in the directory", () => {
@@ -39,5 +40,6 @@ test("stored capabilities resolve to the role shown in the directory", () => {
 test("older elevated assignments regain personal employee actions at runtime", () => {
   assert.ok(effectiveCapabilities(["leave:approve"]).includes("attendance:write"));
   assert.ok(effectiveCapabilities(["users:write"]).includes("attendance:write"));
+  assert.ok(effectiveCapabilities(["users:write"]).includes("leave:override"));
   assert.deepEqual(effectiveCapabilities([]), []);
 });

@@ -166,6 +166,10 @@ export const api = {
     request<Record<string, unknown>>("/hr/attendance-sessions/clock-out", { method: "POST", body }),
   createLeaveOverride: (body: Record<string, unknown>) =>
     request<Record<string, unknown>>("/hr/leave-overrides", { method: "POST", body }),
+  reclassifyLeave: (requestId: string, body: Record<string, unknown>, version: number) =>
+    request<Record<string, unknown>>(`/hr/leave-requests/${requestId}/reclassify`, {
+      method: "POST", body, headers: { "if-match": String(version) },
+    }),
   myJobProfile: () => request<Record<string, unknown>>("/hr/my-job-profile"),
   myLeaveOptions: () => request<LeaveOption[]>("/hr/my-leave-options"),
   report: (preset: string, query: Record<string, string | number> = {}) =>
