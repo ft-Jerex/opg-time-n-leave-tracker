@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -12,7 +13,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   ClipboardCheck,
   Clock3,
   Eye,
@@ -53,7 +53,6 @@ import {
 import { groupLeavePolicies } from "./lib/leave-policy-groups";
 import { normalizeSearchQuery } from "../shared/search";
 import { Button } from "./components/ui/button";
-import { Step, Stepper } from "./components/ui/stepper";
 import { AnimatedContent } from "./components/ui/animated-content";
 import { UsDateField } from "./components/us-date-field";
 import {
@@ -245,6 +244,150 @@ function useDebouncedValue(value, delay = 300) {
   return debounced;
 }
 
+const AUTH_LABEL_CLASS = "block text-sm font-medium text-[#E5E5E5]";
+const AUTH_INPUT_CLASS =
+  "mt-2 h-11 w-full rounded-[8px] border !bg-[#1C1C1C] px-3.5 text-sm text-white placeholder:text-[#8C8C8C] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:outline focus:outline-2 focus:outline-accent focus:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+const AUTH_LINK_CLASS =
+  "rounded-[4px] font-medium text-accent no-underline transition-colors hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2";
+
+function AuthErrorBanner({ message }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2.5 rounded-[8px] border border-[#5C2323] bg-[#241214] p-3 text-sm text-[#FCA5A5]"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+const AuthShellContext = createContext(null);
+
+function AuthShell({ maxWidth = "max-w-[420px]", label, routeKey, children }) {
+  const [belowHost, setBelowHost] = useState(null);
+  const [contentHeight, setContentHeight] = useState(null);
+  const measureRef = useRef(null);
+  const initialRouteRef = useRef(routeKey);
+  const hasNavigatedRef = useRef(false);
+  if (routeKey !== initialRouteRef.current) {
+    hasNavigatedRef.current = true;
+  }
+  useEffect(() => {
+    const node = measureRef.current;
+    if (!node) return undefined;
+    const syncHeight = () => {
+      const nextHeight = node.offsetHeight;
+      if (nextHeight > 0) setContentHeight(nextHeight);
+    };
+    syncHeight();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [routeKey]);
+  useEffect(() => {
+    if (!hasNavigatedRef.current) return;
+    const heading = document.querySelector("[data-auth-heading]");
+    if (heading instanceof HTMLElement) {
+      heading.focus({ preventScroll: true });
+    }
+  }, [routeKey]);
+
+  const innerContent = hasNavigatedRef.current ? (
+    <AnimatedContent
+      key={routeKey}
+      distance={6}
+      direction="vertical"
+      scale={0.985}
+      initialOpacity={0.2}
+      duration={0.24}
+      ease="power2.out"
+      scrollTrigger={false}
+    >
+      {children}
+    </AnimatedContent>
+  ) : (
+    children
+  );
+
+  return (
+    <AuthShellContext.Provider value={{ belowHost, routeKey, animate: hasNavigatedRef.current }}>
+      <main className="workspace-dark relative flex min-h-screen flex-col items-center justify-center bg-[#0A0A0A] bg-[linear-gradient(160deg,#1F1F1F_0%,#111111_46%,#060606_100%)] px-4 pt-8 pb-16 text-white sm:px-6 sm:pt-12 sm:pb-24">
+        <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_50%_at_50%_18%,rgba(255,255,255,0.13),rgba(255,255,255,0.035)_45%,transparent_72%)]" />
+        <section
+          aria-label={label}
+          className={`auth-card-shell auth-glass-surface relative w-full ${maxWidth} rounded-[20px] border p-8 sm:p-10`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1A1A1A] text-sm font-bold text-white">
+              TL
+            </div>
+            <span className="text-sm font-semibold text-white">OPG Workforce</span>
+          </div>
+          <div
+            className="auth-height-morph -mx-2 -my-2 overflow-hidden"
+            style={contentHeight ? { height: `${contentHeight}px` } : undefined}
+          >
+            <div ref={measureRef} className="px-2 py-2">
+              {innerContent}
+            </div>
+          </div>
+        </section>
+        <div ref={setBelowHost} className={`auth-card-shell relative mt-5 w-full ${maxWidth} empty:hidden`} />
+      </main>
+    </AuthShellContext.Provider>
+  );
+}
+
+function AuthLayout({ maxWidth = "max-w-[420px]", label, children, below = null }) {
+  const shell = useContext(AuthShellContext);
+  if (shell) {
+    const portalBelow = below
+      ? shell.animate
+        ? (
+          <AnimatedContent
+            key={`${shell.routeKey}-below`}
+            distance={4}
+            direction="vertical"
+            initialOpacity={0.25}
+            duration={0.2}
+            ease="power2.out"
+            scrollTrigger={false}
+          >
+            {below}
+          </AnimatedContent>
+        )
+        : below
+      : null;
+    return (
+      <>
+        {children}
+        {portalBelow && shell.belowHost ? createPortal(portalBelow, shell.belowHost) : null}
+      </>
+    );
+  }
+  return (
+    <main className="workspace-dark relative flex min-h-screen flex-col items-center justify-center bg-[#0A0A0A] bg-[linear-gradient(160deg,#1F1F1F_0%,#111111_46%,#060606_100%)] px-4 pt-8 pb-16 text-white sm:px-6 sm:pt-12 sm:pb-24">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_50%_at_50%_18%,rgba(255,255,255,0.13),rgba(255,255,255,0.035)_45%,transparent_72%)]" />
+      <section
+        aria-label={label}
+        className={`auth-glass-surface relative w-full ${maxWidth} rounded-[20px] border p-8 sm:p-10`}
+      >
+        <div className="flex w-fit items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1A1A1A] text-sm font-bold text-white">
+            TL
+          </div>
+          <span className="text-sm font-semibold text-white">OPG Workforce</span>
+        </div>
+        {children}
+      </section>
+      {below ? <div className={`relative mt-5 w-full ${maxWidth}`}>{below}</div> : null}
+    </main>
+  );
+}
+
 function Login({ onLogin }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -298,238 +441,151 @@ function Login({ onLogin }) {
       setBusy(false);
     }
   };
+  const devControls = import.meta.env.DEV ? (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-[#9E9E9E]">
+      <span>Dev: sign in as</span>
+      {[
+        ["Admin", "admin@dev.local"],
+        ["HR", "hr@dev.local"],
+        ["Manager", "manager@dev.local"],
+        ["User", "user@dev.local"],
+        ["Read-only", "readonly@dev.local"],
+      ].map(([label, devEmail]) => (
+        <button
+          key={devEmail}
+          type="button"
+          disabled={busy}
+          onClick={() => devQuickSignIn(devEmail)}
+          className="rounded-[4px] font-medium text-[#D4D4D4] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   return (
-    <main className="grid min-h-screen w-full bg-white lg:grid-cols-[1.05fr_1fr]">
-      <section
-        aria-label="OPG Workforce overview"
-        className="relative hidden flex-col justify-between overflow-hidden bg-[#0A0A0A] p-12 text-white lg:flex lg:rounded-r-[2rem] xl:p-16"
-      >
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_18%,rgba(255,191,0,0.18),transparent_58%)]" />
-        <div className="relative flex items-center gap-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />
-          <span className="text-xs font-bold uppercase tracking-[.18em] text-neutral-300">
-            OPG Workforce Portal
-          </span>
-        </div>
-        <div className="relative my-auto max-w-lg py-10">
-          <div className="mb-7 grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/5 shadow-inner">
-            <Clock3 className="h-7 w-7 text-accent" aria-hidden="true" />
-          </div>
-          <h2 className="text-4xl leading-tight tracking-tight text-white xl:text-5xl">
-            Every shift, leave request, and schedule in sync.
-          </h2>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300">
-            Clock in accurately, keep track of your leave balances, and coordinate team coverage from one unified workspace.
-          </p>
-          <ul className="mt-9 space-y-3 text-sm text-neutral-200">
-            <li className="flex items-center gap-3">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              <span>Real-time attendance &amp; weekly hour summaries</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              <span>Instant leave balance &amp; approval tracking</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              <span>Team calendar visibility across departments</span>
-            </li>
-          </ul>
-        </div>
-        <p className="relative text-xs text-neutral-400">
-          Secure tenant-isolated workspace
-        </p>
-      </section>
+    <AuthLayout maxWidth="max-w-[420px]" label="Sign in" below={devControls}>
+      <h1 data-auth-heading tabIndex={-1} className="mt-6 text-2xl font-bold tracking-tight text-white outline-none">Sign in</h1>
 
-      <section className="flex min-h-screen flex-col justify-between bg-white p-6 sm:p-10 lg:p-12 xl:p-16">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary font-bold text-accent">
-              TL
-            </div>
-            <div>
-              <p className="text-sm font-bold leading-tight text-foreground">
-                OPG Workforce
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Time &amp; Leave Tracker
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mx-auto my-auto w-full max-w-md py-8">
-          <div className="text-center">
-            <h1 className="text-3xl tracking-tight text-foreground sm:text-4xl">Welcome back</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Sign in with your organization credentials to continue.
+      <form className="mt-6 space-y-5" onSubmit={submit} noValidate>
+        <div>
+          <label className={AUTH_LABEL_CLASS} htmlFor="login-email">
+            Email
+          </label>
+          <input
+            id="login-email"
+            name="email"
+            ref={emailRef}
+            disabled={busy}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+            autoComplete="username"
+            spellCheck={false}
+            enterKeyHint="next"
+            type="email"
+            placeholder="name@company.com"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setFieldErrors((current) => ({ ...current, email: "" }));
+              setError("");
+            }}
+            className={`${AUTH_INPUT_CLASS} ${
+              fieldErrors.email ? "border-[#F87171]" : "border-[#2E2E2E]"
+            }`}
+          />
+          {fieldErrors.email ? (
+            <p id="login-email-error" role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+              {fieldErrors.email}
             </p>
-          </div>
+          ) : null}
+        </div>
 
-          <form className="mt-8 space-y-5" onSubmit={submit} noValidate>
-            <div>
-              <label className="block text-sm font-semibold text-foreground" htmlFor="login-email">
-                Email
-              </label>
-              <input
-                id="login-email"
-                name="email"
-                ref={emailRef}
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-                autoComplete="username"
-                spellCheck={false}
-                enterKeyHint="next"
-                type="email"
-                placeholder="name@company.com"
-                required
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setFieldErrors((current) => ({ ...current, email: "" }));
-                  setError("");
-                }}
-                className={`mt-1.5 h-11 w-full rounded-full border bg-white px-5 text-sm text-foreground outline-none transition focus:ring-2 ${fieldErrors.email ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
-              />
-              {fieldErrors.email ? (
-                <p id="login-email-error" role="alert" className="mt-1.5 px-2 text-sm font-normal text-red-700">
-                  {fieldErrors.email}
+        <div>
+          <label className={AUTH_LABEL_CLASS} htmlFor="login-password">
+            Password
+          </label>
+          <div className="relative mt-2">
+            <input
+              id="login-password"
+              name="password"
+              ref={passwordRef}
+              disabled={busy}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+              autoComplete="current-password"
+              enterKeyHint="done"
+              type={showPassword ? "text" : "password"}
+              placeholder="••••••••••••"
+              required
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setFieldErrors((current) => ({ ...current, password: "" }));
+                setError("");
+              }}
+              className={`h-11 w-full rounded-[8px] border !bg-[#1C1C1C] pl-3.5 pr-11 text-sm text-white placeholder:text-[#8C8C8C] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:outline focus:outline-2 focus:outline-accent focus:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                fieldErrors.password ? "border-[#F87171]" : "border-[#2E2E2E]"
+              }`}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[6px] text-[#A3A3A3] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+            </button>
+          </div>
+          <div className="mt-2 flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              {fieldErrors.password ? (
+                <p id="login-password-error" role="alert" className="text-xs font-medium text-[#FCA5A5]">
+                  {fieldErrors.password}
                 </p>
               ) : null}
             </div>
+            <a href="#/forgot-password" className={`shrink-0 text-sm ${AUTH_LINK_CLASS}`}>
+              Forgot password?
+            </a>
+          </div>
+        </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-foreground" htmlFor="login-password">
-                Password
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id="login-password"
-                  name="password"
-                  ref={passwordRef}
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
-                  autoComplete="current-password"
-                  enterKeyHint="done"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
-                  required
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setFieldErrors((current) => ({ ...current, password: "" }));
-                    setError("");
-                  }}
-                  className={`h-11 w-full rounded-full border bg-white pl-5 pr-12 text-sm text-foreground outline-none transition focus:ring-2 ${fieldErrors.password ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-full text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              <div className="mt-2 flex items-start justify-between gap-2 px-1">
-                <div className="min-w-0 flex-1">
-                  {fieldErrors.password ? (
-                    <p id="login-password-error" role="alert" className="text-sm font-normal text-red-700">
-                      {fieldErrors.password}
-                    </p>
-                  ) : null}
-                </div>
-                <a
-                  href="#/forgot-password"
-                  className="shrink-0 text-xs font-semibold text-[#B88200] no-underline transition-colors hover:text-[#8A6100]"
-                >
-                  Forgot password?
-                </a>
-              </div>
-            </div>
+        <AuthErrorBanner message={error} />
 
-            {error && (
-              <div
-                role="alert"
-                className="flex gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                {error}
-              </div>
-            )}
-
-            <div>
-              <Button
-                type="submit"
-                disabled={busy}
-                className="h-11 w-full rounded-full bg-[#0A0A0A] font-semibold text-white shadow-sm hover:bg-[#1F1F1F]"
-              >
-                {busy ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" /> Signing in…
-                  </>
-                ) : (
-                  <>
-                    Sign in <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
-              </Button>
-              <p className="mt-3 px-1 text-right text-xs text-muted-foreground sm:text-sm">
-                New organization?{" "}
-                <a
-                  className="font-semibold text-[#B88200] no-underline transition-colors hover:text-[#8A6100]"
-                  href="#/register"
-                >
-                  Register
-                </a>
-              </p>
-            </div>
-          </form>
-          {import.meta.env.DEV && (
-            <div className="mt-6 rounded-2xl border border-border bg-background/70 p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-[.14em] text-foreground">
-                  Dev mode · Quick sign-in
-                </p>
-                <span className="rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-bold text-accent-foreground">
-                  Local only
-                </span>
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {[
-                  ["Admin", "admin@dev.local"],
-                  ["HR", "hr@dev.local"],
-                  ["Manager", "manager@dev.local"],
-                  ["User", "user@dev.local"],
-                  ["Read-only", "readonly@dev.local"],
-                ].map(([label, devEmail]) => (
-                  <button
-                    key={devEmail}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => devQuickSignIn(devEmail)}
-                    className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary hover:bg-accent/20 disabled:opacity-50"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <Button
+          type="submit"
+          disabled={busy}
+          className="h-11 w-full rounded-[8px] bg-accent text-sm font-semibold text-[#0A0A0A] hover:bg-[#FFD038]"
+        >
+          {busy ? (
+            <>
+              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Signing in…</span>
+            </>
+          ) : (
+            "Sign in"
           )}
-        </div>
+        </Button>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
-          <span>OPG Time &amp; Leave Tracker</span>
-          <span>Need an account? Ask your HR admin for an invite link.</span>
-        </div>
-      </section>
-    </main>
+        <p className="text-center text-sm text-[#B3B3B3]">
+          New organization?{" "}
+          <a href="#/register" className={AUTH_LINK_CLASS}>
+            Register
+          </a>
+        </p>
+      </form>
+    </AuthLayout>
   );
 }
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -553,6 +609,7 @@ function ForgotPassword() {
     setFieldError("");
     try {
       const response = await api.forgotPassword(normalizedEmail);
+      setSubmittedEmail(normalizedEmail);
       setResult(response);
     } catch (failure) {
       setError(failure.message);
@@ -560,177 +617,106 @@ function ForgotPassword() {
       setBusy(false);
     }
   };
+  const devResetLink =
+    import.meta.env.DEV && result?.dev_reset_url ? (
+      <div className="text-center text-xs text-[#9E9E9E]">
+        Dev:{" "}
+        <a
+          href={result.dev_reset_url.replace(/^https?:\/\/[^/]+/, "")}
+          className="rounded-[4px] font-medium text-[#D4D4D4] underline-offset-4 transition-colors hover:text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        >
+          open reset link
+        </a>
+      </div>
+    ) : null;
+
   return (
-    <main className="grid min-h-screen w-full bg-white lg:grid-cols-[1.05fr_1fr]">
-      <section
-        aria-label="OPG Workforce password recovery"
-        className="relative hidden flex-col justify-between overflow-hidden bg-[#0A0A0A] p-12 text-white lg:flex xl:p-16"
-      >
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_80%_18%,rgba(255,191,0,0.18),transparent_58%)]" />
-        <div className="relative flex items-center gap-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />
-          <span className="text-xs font-bold uppercase tracking-[.18em] text-neutral-300">
-            OPG Workforce Portal
-          </span>
-        </div>
-        <div className="relative my-auto max-w-lg py-10">
-          <div className="mb-7 grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/5 shadow-inner">
-            <ShieldCheck className="h-7 w-7 text-accent" aria-hidden="true" />
+    <AuthLayout maxWidth="max-w-[420px]" label="Reset your password" below={devResetLink}>
+      {result ? (
+        <div role="status" className="mt-6 space-y-5">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Check your email</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#B3B3B3]">
+              If an account exists for{" "}
+              <span className="font-medium text-white">{submittedEmail}</span>, a reset link is on its way.
+            </p>
           </div>
-          <h2 className="text-4xl leading-tight tracking-tight text-white xl:text-5xl">
-            Recover access to your workspace safely.
-          </h2>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300">
-            Request a one-time password reset link tied to your organization account. Links expire automatically after two hours.
+          <p className="text-sm">
+            <a href="#/login" className={AUTH_LINK_CLASS}>
+              Back to sign in
+            </a>
           </p>
         </div>
-        <p className="relative text-xs text-neutral-400">
-          Secure tenant-isolated workspace
-        </p>
-      </section>
-
-      <section className="flex min-h-screen flex-col justify-between bg-white p-6 sm:p-10 lg:p-12 xl:p-16">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary font-bold text-accent">
-              TL
-            </div>
-            <div>
-              <p className="text-sm font-bold leading-tight text-foreground">
-                OPG Workforce
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Time &amp; Leave Tracker
-              </p>
-            </div>
-          </div>
-          <a
-            className="text-sm font-semibold text-foreground underline decoration-accent decoration-2 underline-offset-4 hover:text-muted-foreground"
-            href="#/login"
-          >
-            Back to sign in
-          </a>
-        </div>
-
-        <div className="mx-auto my-auto w-full max-w-md py-8">
-          <h1 className="text-3xl tracking-tight text-foreground sm:text-4xl">
-            Forgot password
+      ) : (
+        <>
+          <h1 data-auth-heading tabIndex={-1} className="mt-6 text-2xl font-bold tracking-tight text-white outline-none">
+            Reset your password
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Enter your work email and we will send a one-time reset link if an active account exists.
+          <p className="mt-2 text-sm leading-relaxed text-[#B3B3B3]">
+            Enter your work email and we’ll send a reset link that expires in 2 hours.
           </p>
 
-          {result ? (
-            <div className="mt-7 space-y-4 rounded-xl border border-border bg-background/70 p-5" role="status">
-              <div className="flex items-start gap-3">
-                {result.dev_not_found ? (
-                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-                ) : (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
-                )}
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    {result.dev_not_found ? "Account not found in local dev" : result.dev_reset_url ? "Reset link ready" : "Check for your reset link"}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{result.message}</p>
-                </div>
-              </div>
-              {result.dev_reset_url ? (
-                <div className="space-y-2 rounded-lg border border-border bg-white p-3">
-                  <p className="text-[11px] font-bold uppercase tracking-[.14em] text-foreground">
-                    Dev mode · Direct reset link
-                  </p>
-                  <a
-                    href={result.dev_reset_url.replace(/^https?:\/\/[^/]+/, "")}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-accent-foreground hover:bg-accent/90"
-                  >
-                    Open reset password page <ArrowRight className="h-4 w-4" />
-                  </a>
-                </div>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  if (result.dev_not_found) {
-                    setResult(null);
-                  } else {
-                    window.location.hash = "/login";
-                  }
-                }}
-              >
-                {result.dev_not_found ? "Try another email" : "Return to sign in"}
-              </Button>
-            </div>
-          ) : (
-            <form className="mt-8 space-y-5" onSubmit={submit} noValidate>
-              <div>
-                <label className="block text-sm font-semibold text-foreground" htmlFor="forgot-email">
-                  Email
-                </label>
-                <input
-                  id="forgot-email"
-                  name="email"
-                  ref={emailRef}
-                  aria-invalid={Boolean(fieldError)}
-                  aria-describedby={fieldError ? "forgot-email-error" : undefined}
-                  autoComplete="email"
-                  spellCheck={false}
-                  enterKeyHint="send"
-                  type="email"
-                  placeholder="name@company.com"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldError("");
-                    setError("");
-                  }}
-                  className={`mt-1.5 h-11 w-full rounded-lg border bg-white px-3.5 text-sm text-foreground outline-none transition focus:ring-2 ${fieldError ? "border-red-500 focus:ring-red-500" : "border-border focus:border-primary focus:ring-primary"}`}
-                />
-                {fieldError ? (
-                  <p id="forgot-email-error" role="alert" className="mt-1.5 text-sm font-normal text-red-700">
-                    {fieldError}
-                  </p>
-                ) : null}
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  {error}
-                </div>
-              )}
-
-              <Button
-                type="submit"
+          <form className="mt-6 space-y-5" onSubmit={submit} noValidate>
+            <div>
+              <label className={AUTH_LABEL_CLASS} htmlFor="forgot-email">
+                Email
+              </label>
+              <input
+                id="forgot-email"
+                name="email"
+                ref={emailRef}
                 disabled={busy}
-                className="h-11 w-full bg-accent font-bold text-accent-foreground shadow-sm hover:bg-accent/90"
-              >
-                {busy ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" /> Sending reset link…
-                  </>
-                ) : (
-                  <>
-                    Send reset link <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
-              </Button>
-            </form>
-          )}
-        </div>
+                aria-invalid={Boolean(fieldError)}
+                aria-describedby={fieldError ? "forgot-email-error" : undefined}
+                autoComplete="email"
+                spellCheck={false}
+                enterKeyHint="send"
+                type="email"
+                placeholder="name@company.com"
+                required
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setFieldError("");
+                  setError("");
+                }}
+                className={`${AUTH_INPUT_CLASS} ${
+                  fieldError ? "border-[#F87171]" : "border-[#2E2E2E]"
+                }`}
+              />
+              {fieldError ? (
+                <p id="forgot-email-error" role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+                  {fieldError}
+                </p>
+              ) : null}
+            </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
-          <span>OPG Time &amp; Leave Tracker</span>
-          <span>Remembered your password? <a className="font-semibold text-foreground underline" href="#/login">Sign in</a></span>
-        </div>
-      </section>
-    </main>
+            <AuthErrorBanner message={error} />
+
+            <Button
+              type="submit"
+              disabled={busy}
+              className="h-11 w-full rounded-[8px] bg-accent text-sm font-semibold text-[#0A0A0A] hover:bg-[#FFD038]"
+            >
+              {busy ? (
+                <>
+                  <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Sending reset link…</span>
+                </>
+              ) : (
+                "Send reset link"
+              )}
+            </Button>
+
+            <p className="text-center text-sm">
+              <a href="#/login" className={AUTH_LINK_CLASS}>
+                Back to sign in
+              </a>
+            </p>
+          </form>
+        </>
+      )}
+    </AuthLayout>
   );
 }
 
@@ -739,39 +725,82 @@ const registrationTenantSlug = (name) => {
   return slug.length >= 2 ? slug : `org-${slug || "workspace"}`.slice(0, 48);
 };
 
-function GlassField({
+const REGISTRATION_TIMEZONES = [
+  "Asia/Manila",
+  "Asia/Singapore",
+  "Asia/Tokyo",
+  "Asia/Hong_Kong",
+  "Asia/Kolkata",
+  "Australia/Sydney",
+  "Australia/Melbourne",
+  "Europe/London",
+  "Europe/Berlin",
+  "America/New_York",
+  "America/Chicago",
+  "America/Los_Angeles",
+  "UTC",
+];
+
+const REGISTRATION_LOCALES = [
+  "en-PH",
+  "en-US",
+  "en-AU",
+  "en-GB",
+  "en-SG",
+  "en-CA",
+  "ja-JP",
+  "de-DE",
+  "fr-FR",
+];
+
+const REGISTRATION_CURRENCIES = ["PHP", "USD", "AUD", "SGD", "EUR", "GBP", "JPY", "CAD"];
+
+const AUTH_SELECT_CLASS =
+  "glass-select mt-2 h-11 w-full rounded-[8px] border border-[#2E2E2E] !bg-[#1C1C1C] px-3.5 text-sm text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:outline focus:outline-2 focus:outline-accent focus:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+
+function AuthField({
   id,
+  name,
+  inputRef,
   label,
   required = false,
+  disabled = false,
   type = "text",
   value,
   onChange,
   error,
   helperText,
+  helperActsAsError = false,
   placeholder,
   autoComplete,
   spellCheck,
   enterKeyHint,
   minLength,
-  rightSlot,
+  rightSlot = null,
 }) {
   const generatedId = useId();
   const fieldId = id || generatedId;
   const errorId = `${fieldId}-error`;
   const helpId = `${fieldId}-help`;
+  const hasCombinedHelperError = Boolean(helperActsAsError && helperText);
   const describedBy =
-    [error ? errorId : "", helperText ? helpId : ""].filter(Boolean).join(" ") || undefined;
+    [error && !hasCombinedHelperError ? errorId : "", helperText ? helpId : ""]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
   return (
     <div>
-      <label className="block text-sm font-semibold text-neutral-100" htmlFor={fieldId}>
+      <label className={AUTH_LABEL_CLASS} htmlFor={fieldId}>
         {label}
-        {required ? <span aria-hidden="true" className="ml-1 text-accent">*</span> : null}
       </label>
       <div className="relative mt-2">
         <input
           id={fieldId}
+          name={name}
+          ref={inputRef}
           type={type}
           required={required}
+          disabled={disabled}
           value={value}
           placeholder={placeholder}
           autoComplete={autoComplete}
@@ -781,20 +810,34 @@ function GlassField({
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value)}
-          className={`h-11 w-full rounded-full border bg-white/10 px-5 text-sm text-white placeholder:text-neutral-400 outline-none transition focus:bg-white/[0.14] focus:ring-2 ${rightSlot ? "pr-12" : ""} ${error ? "border-red-400 focus:border-red-400 focus:ring-red-400/50" : "border-white/20 focus:border-accent focus:ring-accent/50"}`}
+          className={`h-11 w-full rounded-[8px] border !bg-[#1C1C1C] pl-3.5 text-sm text-white placeholder:text-[#8C8C8C] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:outline focus:outline-2 focus:outline-accent focus:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+            rightSlot ? "pr-11" : "pr-3.5"
+          } ${error ? "border-[#F87171]" : "border-[#2E2E2E]"}`}
         />
         {rightSlot}
       </div>
-      {helperText ? (
-        <p id={helpId} className="mt-1.5 px-2 text-xs text-neutral-400">
+      {hasCombinedHelperError ? (
+        <p
+          id={helpId}
+          role={error ? "alert" : undefined}
+          className={`mt-1.5 text-xs ${error ? "font-medium text-[#FCA5A5]" : "text-[#A3A3A3]"}`}
+        >
           {helperText}
         </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} role="alert" className="mt-1.5 px-2 text-xs font-medium text-red-300">
-          {error}
-        </p>
-      ) : null}
+      ) : (
+        <>
+          {helperText ? (
+            <p id={helpId} className="mt-1.5 text-xs text-[#A3A3A3]">
+              {helperText}
+            </p>
+          ) : null}
+          {error ? (
+            <p id={errorId} role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+              {error}
+            </p>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -821,6 +864,17 @@ function TenantRegistration({ onLogin }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const orgNameRef = useRef(null);
+  const orgIdRef = useRef(null);
+  const timezoneRef = useRef(null);
+  const localeRef = useRef(null);
+  const currencyRef = useRef(null);
+  const supportEmailRef = useRef(null);
+  const adminNameRef = useRef(null);
+  const adminEmailRef = useRef(null);
+  const passwordRef = useRef(null);
+  const confirmPasswordRef = useRef(null);
+
   const update = (key, value) => {
     setForm((current) => {
       const next = { ...current, [key]: value };
@@ -836,31 +890,50 @@ function TenantRegistration({ onLogin }) {
     setError("");
   };
 
+  const focusFirstError = (nextErrors, orderedRefs) => {
+    window.setTimeout(() => {
+      for (const [key, ref] of orderedRefs) {
+        if (nextErrors[key] && ref.current) {
+          ref.current.focus();
+          break;
+        }
+      }
+    }, 0);
+  };
+
   const validateOrganizationStep = () => {
     const next = {};
     const orgName = form.name.trim();
     const tenantId = (form.tenant_id.trim() || (orgName ? registrationTenantSlug(orgName) : "")).toLowerCase();
     if (!orgName) next.name = "Enter your organization name.";
     if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(tenantId)) {
-      next.tenant_id = "Use 2–48 lowercase letters, numbers, or hyphens.";
+      next.tenant_id = "2–48 lowercase letters, numbers, or hyphens.";
     }
     if (!form.timezone.trim()) {
-      next.timezone = "Enter a valid IANA timezone.";
+      next.timezone = "Select a valid timezone.";
     } else {
       try {
         new Intl.DateTimeFormat("en", { timeZone: form.timezone.trim() }).format();
       } catch {
-        next.timezone = "Enter a valid IANA timezone (e.g. Asia/Manila).";
+        next.timezone = "Select a valid timezone.";
       }
     }
-    if (!form.locale.trim()) next.locale = "Enter a locale (e.g. en-PH).";
-    if (!form.currency.trim()) next.currency = "Enter a currency code (e.g. PHP).";
+    if (!form.locale.trim()) next.locale = "Select a locale.";
+    if (!form.currency.trim()) next.currency = "Select a currency.";
     if (form.support_email.trim() && !/^\S+@\S+\.\S+$/.test(form.support_email.trim())) {
-      next.support_email = "Enter a valid support email address.";
+      next.support_email = "Enter an email address in the format hr@company.com.";
     }
     if (Object.keys(next).length) {
       setErrors(next);
       setError("");
+      focusFirstError(next, [
+        ["name", orgNameRef],
+        ["tenant_id", orgIdRef],
+        ["timezone", timezoneRef],
+        ["locale", localeRef],
+        ["currency", currencyRef],
+        ["support_email", supportEmailRef],
+      ]);
       return false;
     }
     if (!form.tenant_id.trim() && tenantId) {
@@ -873,15 +946,21 @@ function TenantRegistration({ onLogin }) {
 
   const submitRegistration = async () => {
     const next = {};
-    if (!form.adminName.trim()) next.adminName = "Enter the initial HR administrator’s name.";
+    if (!form.adminName.trim()) next.adminName = "Enter the HR administrator's full name.";
     if (!/^\S+@\S+\.\S+$/.test(form.adminEmail.trim())) {
-      next.adminEmail = "Enter a valid administrator email address.";
+      next.adminEmail = "Enter an email address in the format admin@company.com.";
     }
-    if (form.password.length < 12) next.password = "Use at least 12 characters.";
+    if (form.password.length < 12) next.password = "Minimum 12 characters required.";
     if (form.password !== form.confirmPassword) next.confirmPassword = "Passwords do not match.";
     if (Object.keys(next).length) {
       setErrors(next);
       setError("");
+      focusFirstError(next, [
+        ["adminName", adminNameRef],
+        ["adminEmail", adminEmailRef],
+        ["password", passwordRef],
+        ["confirmPassword", confirmPasswordRef],
+      ]);
       return;
     }
     setBusy(true);
@@ -913,280 +992,362 @@ function TenantRegistration({ onLogin }) {
     }
   };
 
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    if (step === 1) {
+      if (!validateOrganizationStep()) return;
+      setStep(2);
+      window.setTimeout(() => {
+        adminNameRef.current?.focus();
+      }, 0);
+      return;
+    }
+    await submitRegistration();
+  };
+
+  const handleBack = () => {
+    if (step > 1 && !busy) {
+      setStep(1);
+      setError("");
+      window.setTimeout(() => {
+        orgNameRef.current?.focus();
+      }, 0);
+    }
+  };
+
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0A0A0A] px-4 py-4 text-white sm:px-6">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(255,191,0,0.22),transparent_55%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_85%,rgba(255,191,0,0.09),transparent_50%)]" />
-      <section
-        aria-label="Register your organization"
-        className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-white/20 bg-white/[0.08] p-7 shadow-[0_28px_70px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-2xl sm:p-9"
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/[0.08] to-transparent" />
-        <div className="relative">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-sm font-bold text-accent-foreground shadow-sm">
-              TL
-            </div>
-            <div>
-              <p className="text-sm font-bold leading-tight text-white">OPG Workforce</p>
-              <p className="text-xs text-neutral-300">Create your organization</p>
-            </div>
-          </div>
+    <AuthLayout maxWidth="max-w-[640px]" label="Register your organization">
+      <p className="mt-6 text-xs font-medium text-[#A3A3A3]" aria-current="step">
+        {step === 1 ? "Step 1 of 2 · Organization" : "Step 2 of 2 · HR Admin"}
+      </p>
+      <h1 data-auth-heading tabIndex={-1} className="mt-1.5 text-2xl font-bold tracking-tight text-white outline-none">
+        Register your organization
+      </h1>
 
-          <div className="mt-5">
-            <h1 className="text-2xl tracking-tight text-white sm:text-3xl">
-              Register your organization
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-neutral-300">
-              {step === 1
-                ? "Start by configuring your organization profile and regional defaults."
-                : "Set up the initial HR administrator account for your new workspace."}
-            </p>
-          </div>
+      <form className="mt-6" onSubmit={handleSubmit} noValidate>
+        {step === 1 ? (
+          <div className="space-y-6">
+            <section aria-labelledby="reg-section-org">
+              <h2 id="reg-section-org" className="text-xs font-medium text-[#A3A3A3]">
+                Organization
+              </h2>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <AuthField
+                  id="reg-org-name"
+                  name="name"
+                  inputRef={orgNameRef}
+                  label="Organization name"
+                  required
+                  disabled={busy}
+                  placeholder="OPG Operations"
+                  autoComplete="organization"
+                  enterKeyHint="next"
+                  value={form.name}
+                  error={errors.name}
+                  onChange={(value) => update("name", value)}
+                />
+                <AuthField
+                  id="reg-org-id"
+                  name="tenant_id"
+                  inputRef={orgIdRef}
+                  label="Organization ID"
+                  required
+                  disabled={busy}
+                  placeholder="opg-operations"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  value={form.tenant_id}
+                  error={errors.tenant_id}
+                  helperText="2–48 lowercase letters, numbers, or hyphens."
+                  helperActsAsError
+                  onChange={(value) => {
+                    setTenantIdEdited(Boolean(value.trim()));
+                    update("tenant_id", value.toLowerCase());
+                  }}
+                />
+              </div>
+            </section>
 
-          <Stepper
-            className="mt-6"
-            step={step}
-            onStepChange={(nextStep) => {
-              setStep(nextStep);
-              setError("");
-            }}
-            onNextStep={(current) => (current === 1 ? validateOrganizationStep() : true)}
-            onFinalStepCompleted={submitRegistration}
-            busy={busy}
-            backButtonText="Back"
-            nextButtonText={
-              <>
-                Continue <ArrowRight className="h-4 w-4" />
-              </>
-            }
-            completeButtonText={
-              busy ? (
-                <>
-                  <RefreshCw className="h-4 w-4 animate-spin" /> Creating organization…
-                </>
-              ) : (
-                <>
-                  Create organization <ArrowRight className="h-4 w-4" />
-                </>
-              )
-            }
-          >
-            <Step title="Organization details">
-              <div className="space-y-5">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <GlassField
-                    id="reg-org-name"
-                    label="Organization name"
-                    required
-                    placeholder="e.g. OPG Operations"
-                    autoComplete="organization"
-                    enterKeyHint="next"
-                    value={form.name}
-                    error={errors.name}
-                    onChange={(value) => update("name", value)}
-                  />
-                  <GlassField
-                    id="reg-org-id"
-                    label="Organization ID"
-                    required
-                    placeholder="opg-operations"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    value={form.tenant_id}
-                    error={errors.tenant_id}
-                    helperText="2–48 lowercase letters, numbers, or hyphens."
-                    onChange={(value) => {
-                      setTenantIdEdited(Boolean(value.trim()));
-                      update("tenant_id", value.toLowerCase());
-                    }}
-                  />
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-3">
-                  <GlassField
+            <section aria-labelledby="reg-section-regional">
+              <h2 id="reg-section-regional" className="text-xs font-medium text-[#A3A3A3]">
+                Regional settings
+              </h2>
+              <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className={AUTH_LABEL_CLASS} htmlFor="reg-timezone">
+                    Timezone
+                  </label>
+                  <select
                     id="reg-timezone"
-                    label="Timezone"
-                    required
-                    placeholder="Asia/Manila"
-                    spellCheck={false}
-                    enterKeyHint="next"
+                    name="timezone"
+                    ref={timezoneRef}
+                    disabled={busy}
                     value={form.timezone}
-                    error={errors.timezone}
-                    onChange={(value) => update("timezone", value)}
-                  />
-                  <GlassField
-                    id="reg-locale"
-                    label="Locale"
-                    required
-                    placeholder="en-PH"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    value={form.locale}
-                    error={errors.locale}
-                    onChange={(value) => update("locale", value)}
-                  />
-                  <GlassField
-                    id="reg-currency"
-                    label="Currency"
-                    required
-                    placeholder="PHP"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    value={form.currency}
-                    error={errors.currency}
-                    onChange={(value) => update("currency", value.toUpperCase())}
-                  />
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-neutral-100" htmlFor="reg-week-start">
-                      Week starts
-                    </label>
-                    <select
-                      id="reg-week-start"
-                      name="week_start"
-                      aria-label="Week starts"
-                      value={form.week_start}
-                      onChange={(event) => update("week_start", event.target.value)}
-                      className="glass-select mt-2 h-11 w-full rounded-full border border-white/20 bg-white/10 px-5 text-sm text-white outline-none transition hover:border-white/35 focus:border-accent focus:bg-white/[0.14] focus:ring-2 focus:ring-accent/50"
-                    >
-                      <option value="0">Sunday</option>
-                      <option value="1">Monday</option>
-                      <option value="6">Saturday</option>
-                    </select>
-                  </div>
-                  <GlassField
-                    id="reg-support-email"
-                    label="Support email (optional)"
-                    type="email"
-                    placeholder="hr@company.com"
-                    autoComplete="email"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    value={form.support_email}
-                    error={errors.support_email}
-                    onChange={(value) => update("support_email", value)}
-                  />
-                </div>
-              </div>
-            </Step>
-
-            <Step title="HR Admin details">
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-xs leading-relaxed text-neutral-300">
-                  Setting up initial HR administrator access for{" "}
-                  <span className="font-semibold text-white">{form.name.trim() || "your organization"}</span>. Your account is activated immediately with HR Manager access.
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <GlassField
-                    id="reg-admin-name"
-                    label="Full name"
-                    required
-                    placeholder="Alex Reyes"
-                    autoComplete="name"
-                    enterKeyHint="next"
-                    value={form.adminName}
-                    error={errors.adminName}
-                    onChange={(value) => update("adminName", value)}
-                  />
-                  <GlassField
-                    id="reg-admin-email"
-                    label="Email"
-                    type="email"
-                    required
-                    placeholder="admin@company.com"
-                    autoComplete="username"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    value={form.adminEmail}
-                    error={errors.adminEmail}
-                    onChange={(value) => update("adminEmail", value)}
-                  />
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <GlassField
-                    id="reg-password"
-                    label="Password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={12}
-                    placeholder="At least 12 characters"
-                    autoComplete="new-password"
-                    enterKeyHint="next"
-                    value={form.password}
-                    error={errors.password}
-                    helperText="Minimum 12 characters required."
-                    onChange={(value) => update("password", value)}
-                    rightSlot={
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        aria-pressed={showPassword}
-                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    }
-                  />
-                  <GlassField
-                    id="reg-confirm-password"
-                    label="Confirm password"
-                    type={showConfirm ? "text" : "password"}
-                    required
-                    minLength={12}
-                    placeholder="Re-enter password"
-                    autoComplete="new-password"
-                    enterKeyHint="done"
-                    value={form.confirmPassword}
-                    error={errors.confirmPassword}
-                    onChange={(value) => update("confirmPassword", value)}
-                    rightSlot={
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirm((visible) => !visible)}
-                        aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                        aria-pressed={showConfirm}
-                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-full text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    }
-                  />
-                </div>
-
-                {error ? (
-                  <div
-                    role="alert"
-                    className="flex gap-2.5 rounded-2xl border border-red-400/40 bg-red-500/15 p-3 text-sm text-red-200"
+                    aria-invalid={Boolean(errors.timezone)}
+                    aria-describedby={errors.timezone ? "reg-timezone-error" : undefined}
+                    onChange={(event) => update("timezone", event.target.value)}
+                    className={`${AUTH_SELECT_CLASS} ${errors.timezone ? "border-[#F87171]" : ""}`}
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                ) : null}
-              </div>
-            </Step>
-          </Stepper>
+                    {REGISTRATION_TIMEZONES.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.timezone ? (
+                    <p id="reg-timezone-error" role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+                      {errors.timezone}
+                    </p>
+                  ) : null}
+                </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-5 text-xs text-neutral-400">
-            <span>OPG Time &amp; Leave Tracker</span>
-            <span>
-              Already have an account?{" "}
-              <a
-                className="font-semibold text-accent no-underline transition-colors hover:text-accent/80"
-                href="#/login"
-              >
-                Sign in
-              </a>
-            </span>
+                <div>
+                  <label className={AUTH_LABEL_CLASS} htmlFor="reg-locale">
+                    Locale
+                  </label>
+                  <select
+                    id="reg-locale"
+                    name="locale"
+                    ref={localeRef}
+                    disabled={busy}
+                    value={form.locale}
+                    aria-invalid={Boolean(errors.locale)}
+                    aria-describedby={errors.locale ? "reg-locale-error" : undefined}
+                    onChange={(event) => update("locale", event.target.value)}
+                    className={`${AUTH_SELECT_CLASS} ${errors.locale ? "border-[#F87171]" : ""}`}
+                  >
+                    {REGISTRATION_LOCALES.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.locale ? (
+                    <p id="reg-locale-error" role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+                      {errors.locale}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label className={AUTH_LABEL_CLASS} htmlFor="reg-currency">
+                    Currency
+                  </label>
+                  <select
+                    id="reg-currency"
+                    name="currency"
+                    ref={currencyRef}
+                    disabled={busy}
+                    value={form.currency}
+                    aria-invalid={Boolean(errors.currency)}
+                    aria-describedby={errors.currency ? "reg-currency-error" : undefined}
+                    onChange={(event) => update("currency", event.target.value)}
+                    className={`${AUTH_SELECT_CLASS} ${errors.currency ? "border-[#F87171]" : ""}`}
+                  >
+                    {REGISTRATION_CURRENCIES.map((cur) => (
+                      <option key={cur} value={cur}>
+                        {cur}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.currency ? (
+                    <p id="reg-currency-error" role="alert" className="mt-1.5 text-xs font-medium text-[#FCA5A5]">
+                      {errors.currency}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={AUTH_LABEL_CLASS} htmlFor="reg-week-start">
+                    Week starts
+                  </label>
+                  <select
+                    id="reg-week-start"
+                    name="week_start"
+                    disabled={busy}
+                    value={form.week_start}
+                    onChange={(event) => update("week_start", event.target.value)}
+                    className={AUTH_SELECT_CLASS}
+                  >
+                    <option value="0">Sunday</option>
+                    <option value="1">Monday</option>
+                    <option value="6">Saturday</option>
+                  </select>
+                </div>
+
+                <AuthField
+                  id="reg-support-email"
+                  name="support_email"
+                  inputRef={supportEmailRef}
+                  label="Support email (optional)"
+                  type="email"
+                  disabled={busy}
+                  placeholder="hr@company.com"
+                  autoComplete="email"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  value={form.support_email}
+                  error={errors.support_email}
+                  onChange={(value) => update("support_email", value)}
+                />
+              </div>
+            </section>
           </div>
+        ) : (
+          <div className="space-y-6">
+            <section aria-labelledby="reg-section-admin">
+              <h2 id="reg-section-admin" className="text-xs font-medium text-[#A3A3A3]">
+                HR administrator
+              </h2>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <AuthField
+                  id="reg-admin-name"
+                  name="adminName"
+                  inputRef={adminNameRef}
+                  label="Full name"
+                  required
+                  disabled={busy}
+                  placeholder="Alex Reyes"
+                  autoComplete="name"
+                  enterKeyHint="next"
+                  value={form.adminName}
+                  error={errors.adminName}
+                  onChange={(value) => update("adminName", value)}
+                />
+                <AuthField
+                  id="reg-admin-email"
+                  name="adminEmail"
+                  inputRef={adminEmailRef}
+                  label="Email"
+                  type="email"
+                  required
+                  disabled={busy}
+                  placeholder="admin@company.com"
+                  autoComplete="username"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  value={form.adminEmail}
+                  error={errors.adminEmail}
+                  onChange={(value) => update("adminEmail", value)}
+                />
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <AuthField
+                  id="reg-password"
+                  name="password"
+                  inputRef={passwordRef}
+                  label="Password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  disabled={busy}
+                  minLength={12}
+                  placeholder="••••••••••••"
+                  autoComplete="new-password"
+                  enterKeyHint="next"
+                  value={form.password}
+                  error={errors.password}
+                  helperText="Minimum 12 characters required."
+                  helperActsAsError
+                  onChange={(value) => update("password", value)}
+                  rightSlot={
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[6px] text-[#A3A3A3] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  }
+                />
+                <AuthField
+                  id="reg-confirm-password"
+                  name="confirmPassword"
+                  inputRef={confirmPasswordRef}
+                  label="Confirm password"
+                  type={showConfirm ? "text" : "password"}
+                  required
+                  disabled={busy}
+                  minLength={12}
+                  placeholder="••••••••••••"
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  value={form.confirmPassword}
+                  error={errors.confirmPassword}
+                  onChange={(value) => update("confirmPassword", value)}
+                  rightSlot={
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setShowConfirm((visible) => !visible)}
+                      aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                      aria-pressed={showConfirm}
+                      className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[6px] text-[#A3A3A3] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {showConfirm ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  }
+                />
+              </div>
+            </section>
+          </div>
+        )}
+
+        <div className="mt-5">
+          <AuthErrorBanner message={error} />
         </div>
-      </section>
-    </main>
+
+        <div
+          className={`mt-6 flex items-center gap-3 ${
+            step > 1 ? "justify-between" : "justify-end"
+          }`}
+        >
+          {step > 1 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={handleBack}
+              className="h-11 rounded-[8px] border border-[#2E2E2E] bg-[#1C1C1C] px-5 text-sm font-semibold text-white hover:border-[#454545] hover:bg-[#242424]"
+            >
+              Back
+            </Button>
+          ) : null}
+
+          <Button
+            type="submit"
+            disabled={busy}
+            className={`h-11 rounded-[8px] bg-accent px-5 text-sm font-semibold text-[#0A0A0A] hover:bg-[#FFD038] ${
+              step === 1 ? "min-w-[124px]" : "min-w-[188px]"
+            }`}
+          >
+            {step === 1 ? (
+              "Continue"
+            ) : busy ? (
+              <>
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Creating organization…</span>
+              </>
+            ) : (
+              "Create organization"
+            )}
+          </Button>
+        </div>
+
+        <p className="mt-6 text-center text-sm text-[#B3B3B3]">
+          Already have an account?{" "}
+          <a href="#/login" className={AUTH_LINK_CLASS}>
+            Sign in
+          </a>
+        </p>
+      </form>
+    </AuthLayout>
   );
 }
 
@@ -1232,7 +1393,7 @@ function Empty({ title, detail, action, className = "" }) {
     </div>
   );
 }
-function Status({ value, minimal = false }) {
+function Status({ value }) {
   const normalized = String(value || "").toLowerCase();
   const isPositive =
     normalized === "active" ||
@@ -1251,57 +1412,143 @@ function Status({ value, minimal = false }) {
   const isLeave = normalized === "on_leave" || normalized === "leave";
   const isNeutral = normalized === "clocked_out" || normalized === "offline";
 
-  if (minimal) {
-    const dotTone = isPositive
-      ? "bg-[#34D399]"
-      : isNegative
-        ? "bg-[#F87171]"
-        : isLeave
-          ? "bg-[#38BDF8]"
-          : isNeutral
-            ? "bg-[#666666]"
-            : "bg-[#FBBF24]";
-    const textTone = isPositive
-      ? "text-[#6EE7B7]"
-      : isNegative
-        ? "text-[#FCA5A5]"
-        : isLeave
-          ? "text-[#7DD3FC]"
-          : isNeutral
-            ? "text-[#A3A3A3]"
-            : "text-[#FDE68A]";
-    return (
-      <span className={`inline-flex items-center gap-2 text-xs font-semibold ${textTone}`}>
-        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotTone}`} />
-        {human(value)}
-      </span>
-    );
-  }
-
-  const tone = isPositive
-    ? "border border-[#1E5338] bg-[#0E291C] text-[#6EE7B7]"
+  const dotTone = isPositive
+    ? "bg-[#34D399]"
     : isNegative
-      ? "border border-[#612328] bg-[#2C1215] text-[#FCA5A5]"
-      : "border border-[#594414] bg-[#29200A] text-[#FDE68A]";
+      ? "bg-[#F87171]"
+      : isLeave
+        ? "bg-[#38BDF8]"
+        : isNeutral
+          ? "bg-[#666666]"
+          : "bg-[#FBBF24]";
+  const textTone = isPositive
+    ? "text-[#6EE7B7]"
+    : isNegative
+      ? "text-[#FCA5A5]"
+      : isLeave
+        ? "text-[#7DD3FC]"
+        : isNeutral
+          ? "text-[#A3A3A3]"
+          : "text-[#FDE68A]";
   return (
-    <span
-      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${tone}`}
-    >
+    <span className={`inline-flex items-center gap-2 text-xs font-semibold ${textTone}`}>
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotTone}`} />
       {human(value)}
     </span>
   );
 }
-function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
+const ModalCloseContext = createContext(null);
+
+function useAnimatedPresence(open, exitDuration = 145) {
+  const [present, setPresent] = useState(open);
+  const [shown, setShown] = useState(open);
+
+  if (open && !present) {
+    setPresent(true);
+  }
+
+  useEffect(() => {
+    if (open) {
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+    setShown(false);
+    if (!present) return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const timer = window.setTimeout(() => setPresent(false), reduced ? 0 : exitDuration);
+    return () => window.clearTimeout(timer);
+  }, [open, present, exitDuration]);
+
+  return [present, open && shown];
+}
+
+async function closeDialogWithAnimation(dialog, afterClose) {
+  if (!dialog) {
+    afterClose?.();
+    return;
+  }
+  if (!dialog.open) {
+    dialog.removeAttribute("data-closing");
+    afterClose?.();
+    return;
+  }
+  if (dialog.hasAttribute("data-closing")) return;
+  dialog.setAttribute("data-closing", "");
+  try {
+    const animations = [
+      ...(dialog.getAnimations?.({ subtree: true }) || []),
+      ...(document.getAnimations?.().filter((anim) => anim.effect?.target === dialog) || []),
+    ];
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((anim) => anim.finished)),
+        new Promise((resolve) => window.setTimeout(resolve, 220)),
+      ]);
+    } else {
+      await new Promise((resolve) => window.setTimeout(resolve, 160));
+    }
+  } catch {
+    // Proceed immediately if the animation API throws in a constrained browser environment.
+  }
+  if (!dialog.isConnected) return;
+  dialog.removeAttribute("data-closing");
+  afterClose?.();
+}
+
+function ModalCancelButton({ onClick, children = "Cancel", ...props }) {
+  const requestModalClose = useContext(ModalCloseContext);
+  const handleClick = (event) => {
+    if (requestModalClose) {
+      requestModalClose(() => onClick?.(event));
+      return;
+    }
+    onClick?.(event);
+  };
+  return (
+    <Button type="button" variant="secondary" {...props} onClick={handleClick}>
+      {children}
+    </Button>
+  );
+}
+
+function Modal({ title, close, children, maxWidth = "max-w-lg", closeDisabled = false }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const closeRef = useRef(close);
+  const closeDisabledRef = useRef(closeDisabled);
   const ignoreNextCloseRef = useRef(false);
   closeRef.current = close;
+  closeDisabledRef.current = closeDisabled;
+
+  const requestClose = useCallback((customAfterClose) => {
+    if (closeDisabledRef.current) return;
+    const dialog = dialogRef.current;
+    closeDialogWithAnimation(dialog, () => {
+      if (dialog?.open) {
+        ignoreNextCloseRef.current = true;
+        dialog.close();
+      }
+      if (typeof customAfterClose === "function") customAfterClose();
+      else closeRef.current();
+    });
+  }, []);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
     ignoreNextCloseRef.current = false;
+    dialog.removeAttribute("data-closing");
     if (!dialog.open) dialog.showModal();
+    const handleCancel = (event) => {
+      event.preventDefault();
+      requestClose();
+    };
     const handleClose = () => {
       if (ignoreNextCloseRef.current) {
         ignoreNextCloseRef.current = false;
@@ -1309,6 +1556,7 @@ function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
       }
       if (!dialog.open) closeRef.current();
     };
+    dialog.addEventListener("cancel", handleCancel);
     dialog.addEventListener("close", handleClose);
     let cleanupClosedBy = undefined;
     if (!("closedBy" in HTMLDialogElement.prototype)) {
@@ -1326,7 +1574,7 @@ function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
         pressedOutside = isOutside(event);
       };
       const onPointerUp = (event) => {
-        if (pressedOutside && isOutside(event)) dialog.close();
+        if (pressedOutside && isOutside(event)) requestClose();
         pressedOutside = false;
       };
       dialog.addEventListener("pointerdown", onPointerDown);
@@ -1337,22 +1585,24 @@ function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
       };
     }
     return () => {
+      dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("close", handleClose);
       cleanupClosedBy?.();
+      dialog.removeAttribute("data-closing");
       if (dialog.open) {
         ignoreNextCloseRef.current = true;
         dialog.close();
       }
     };
-  }, []);
+  }, [requestClose]);
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       closedby="any"
-      className={`glass-surface !m-auto max-h-[94dvh] w-[calc(100%-2rem)] ${maxWidth} overflow-y-auto rounded-[20px] border p-0 text-white`}
+      className={`glass-surface !m-auto max-h-[90dvh] w-[calc(100%-2rem)] ${maxWidth} overflow-hidden rounded-[20px] border p-0 text-white open:flex open:flex-col`}
     >
-      <div className="flex items-center justify-between gap-4 border-b border-white/10 px-6 py-4 sm:px-8">
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-6 py-5 sm:px-8">
         <h1 id={titleId} className="text-lg font-semibold tracking-tight text-white">
           {title}
         </h1>
@@ -1361,13 +1611,18 @@ function Modal({ title, close, children, maxWidth = "max-w-lg" }) {
           type="button"
           variant="ghost"
           size="icon"
-          onClick={close}
+          disabled={closeDisabled}
+          onClick={() => requestClose()}
           className="text-[#D4D4D4] hover:bg-white/10 hover:text-white"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
-      <div className="p-6 sm:px-8 sm:py-6">{children}</div>
+      <ModalCloseContext.Provider value={requestClose}>
+        <div className="dialog-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-7">
+          {children}
+        </div>
+      </ModalCloseContext.Provider>
     </dialog>
   );
 }
@@ -1412,6 +1667,7 @@ const calendarMonthForDate = (localDate) => {
 
 function WorkWeekDatePicker({ value, onChange }) {
   const [open, setOpen] = useState(false);
+  const [menuPresent, menuShown] = useAnimatedPresence(open);
   const [visibleMonth, setVisibleMonth] = useState(() =>
     calendarMonthForDate(value),
   );
@@ -1466,9 +1722,12 @@ function WorkWeekDatePicker({ value, onChange }) {
         <CalendarDays className="h-4 w-4 text-[#B3B3B3]" aria-hidden="true" />
         <span className="tabular-nums">{selectedDateLabel}</span>
       </Button>
-      {open && (
+      {menuPresent && (
         <div
-          className="glass-surface menu-enter-down absolute right-0 z-30 mt-2 w-[19rem] rounded-[20px] border p-4 text-white"
+          data-direction="right-down"
+          data-open={menuShown ? "true" : "false"}
+          inert={!open}
+          className="glass-surface dropdown-panel absolute right-0 z-30 mt-2 w-[19rem] rounded-[20px] border p-4 text-white"
           role="dialog"
           aria-label="Choose a work week"
         >
@@ -1882,11 +2141,11 @@ function Dashboard({
     : Math.min(uncappedTodaySeconds, Math.max(0, dailyLimitMins) * 60);
   return (
     <div className="space-y-6">
-      <div className="rounded-[12px] border border-[#262626] bg-[#121212] p-6 text-white">
+      <div className="monochrome-hero rounded-[12px] border p-6 text-white">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white">Make your time count.</h1>
-            <p className="mt-2 text-sm text-[#B3B3B3]">
+            <p className="mt-2 text-sm text-[#B8B8B8]">
               Clock your work, review exceptions, and keep leave plans moving.
             </p>
             <div
@@ -1894,7 +2153,7 @@ function Dashboard({
               aria-live="polite"
             >
               <div
-                className="rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-4 py-2"
+                className="rounded-[8px] border border-[#2F2F2F] bg-[#0E0E0E]/90 px-4 py-2"
                 aria-label={`Live work timer ${formatDuration(elapsedSeconds)}`}
               >
                 <p className="text-xs font-medium text-[#A8A8A8]">Live timer</p>
@@ -1959,10 +2218,10 @@ function Dashboard({
               : "Attendance exceptions",
           ],
         ].map(([value, label]) => (
-          <Card key={label}>
+          <Card key={label} className="monochrome-stat">
             <CardContent className="p-6">
               <p className="text-3xl font-bold tabular-nums text-white">{value}</p>
-              <p className="mt-2 text-sm text-[#B3B3B3]">{label}</p>
+              <p className="mt-2 text-sm text-[#B8B8B8]">{label}</p>
             </CardContent>
           </Card>
         ))}
@@ -1994,7 +2253,7 @@ function Dashboard({
                   key={option.policy_id}
                   type="button"
                   onClick={() => onNavigate("leave")}
-                  className="flex w-full flex-col justify-between rounded-[12px] border border-[#262626] bg-[#121212] p-4 text-left transition-colors hover:border-[#3D3D3D] hover:bg-[#171717] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="monochrome-stat-interactive flex w-full flex-col justify-between rounded-[12px] border p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -3532,7 +3791,7 @@ function Leave({
             {leaveOptions.map((item) => (
               <div
                 key={item.policy_id}
-                className="rounded-[12px] border border-[#262626] bg-[#121212] p-4"
+                className="monochrome-stat rounded-[12px] border p-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-white">{typeName(item.leave_type_id)}</p>
@@ -4480,16 +4739,14 @@ function Holidays({
               </p>
             ) : null}
             <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="secondary"
+              <ModalCancelButton
                 onClick={() => {
                   setFormError("");
                   setModal(false);
                 }}
               >
                 Cancel
-              </Button>
+              </ModalCancelButton>
               <Button disabled={!calendars.length || busy}>
                 {busy ? "Publishing…" : "Publish holiday"}
               </Button>
@@ -4499,7 +4756,11 @@ function Holidays({
       )}
 
       {confirmItem && (
-        <Modal title="Deactivate holiday" close={() => !busy && setConfirmItem(null)}>
+        <Modal
+          title="Deactivate holiday"
+          closeDisabled={busy}
+          close={() => !busy && setConfirmItem(null)}
+        >
           <div className="space-y-4">
             <p className="text-sm text-[#D4D4D4]">
               Deactivate <span className="font-semibold text-white">{confirmItem.name}</span> (
@@ -4507,14 +4768,12 @@ function Holidays({
               an active holiday.
             </p>
             <div className="flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
+              <ModalCancelButton
                 disabled={busy}
                 onClick={() => setConfirmItem(null)}
               >
                 Cancel
-              </Button>
+              </ModalCancelButton>
               <Button type="button" disabled={busy} onClick={confirmDeactivate}>
                 {busy ? "Deactivating…" : "Deactivate"}
               </Button>
@@ -4858,7 +5117,7 @@ function Approvals({ data, refresh, notify }) {
                   <h2 className="text-sm font-semibold text-white">
                     {item.employee?.name || "Unknown employee"}
                   </h2>
-                  <span className="rounded-full border border-[#2E2E2E] bg-[#1A1A1A] px-2.5 py-0.5 text-[11px] font-medium text-[#D4D4D4]">
+                  <span className="rounded-[6px] border border-[#2E2E2E] bg-[#181818] px-2 py-0.5 text-[11px] font-medium text-[#D4D4D4]">
                     {kindBadge(item.kind)}
                   </span>
                   {item.kind === "leave" ? (
@@ -4929,6 +5188,7 @@ function Approvals({ data, refresh, notify }) {
       {selected && decision ? (
         <Modal
           title={`${decision === "approve" ? "Approve" : "Reject"} ${kindBadge(selected.kind).toLowerCase()} request`}
+          closeDisabled={selectedBusy}
           close={() => {
             if (!selectedBusy) {
               setSelected(null);
@@ -4988,8 +5248,7 @@ function Approvals({ data, refresh, notify }) {
               ) : null}
             </div>
             <div className="flex justify-end gap-2">
-              <Button
-                variant="secondary"
+              <ModalCancelButton
                 disabled={selectedBusy}
                 onClick={() => {
                   setSelected(null);
@@ -4997,7 +5256,7 @@ function Approvals({ data, refresh, notify }) {
                 }}
               >
                 Cancel
-              </Button>
+              </ModalCancelButton>
               <Button
                 aria-busy={selectedBusy}
                 disabled={selectedBusy}
@@ -5466,9 +5725,9 @@ function LegacyTeamDashboard({ data, user, onNavigate }) {
 
 function Metric({ value, label }) {
   return (
-    <div className="rounded-[12px] border border-[#262626] bg-[#121212] p-5">
+    <div className="monochrome-stat rounded-[12px] border p-5">
       <p className="text-3xl font-bold tracking-tight tabular-nums text-white">{value}</p>
-      <p className="mt-1.5 text-sm text-[#A3A3A3]">{label}</p>
+      <p className="mt-1.5 text-sm text-[#B3B3B3]">{label}</p>
     </div>
   );
 }
@@ -5476,14 +5735,46 @@ function Metric({ value, label }) {
 function Pagination({ page, pageCount, pageSize, onPage, onPageSize, total }) {
   if (!total) return null;
   return (
-    <div className="flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-muted-foreground">Page {page} of {pageCount} · {total} matching records</p>
+    <div className="flex flex-col gap-3 border-t border-[#242424] bg-[#141414] px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs text-[#A3A3A3] tabular-nums">
+        Page {page} of {pageCount} · {total} matching {total === 1 ? "record" : "records"}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2">Rows<select aria-label="Rows per page" value={pageSize} onChange={(event) => onPageSize(Number(event.target.value))} className="h-9 rounded-md border bg-white px-2"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(1)}>First</Button>
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
-        <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => onPage(page + 1)}>Next</Button>
-        <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => onPage(pageCount)}>Last</Button>
+        <label className="flex items-center gap-2 text-xs font-medium text-[#B3B3B3]">
+          <span>Rows</span>
+          <select
+            aria-label="Rows per page"
+            value={pageSize}
+            onChange={(event) => onPageSize(Number(event.target.value))}
+            className="glass-select h-9 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-2.5 text-xs font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+          >
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(1)}>
+          First
+        </Button>
+        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page >= pageCount}
+          onClick={() => onPage(page + 1)}
+        >
+          Next
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page >= pageCount}
+          onClick={() => onPage(pageCount)}
+        >
+          Last
+        </Button>
       </div>
     </div>
   );
@@ -6512,7 +6803,7 @@ function LegacyFilterToolbar({ query, onQuery, filters = [], onClear, children }
           {children}
           <Button variant="ghost" onClick={onClear} disabled={!query && !active}>Clear all</Button>
         </div>
-        {active ? <div className="flex flex-wrap gap-2 text-xs">{filters.filter((filter) => filter.value && filter.value !== "all").map((filter) => <button className="rounded-full bg-secondary px-3 py-1 font-semibold" key={filter.label} onClick={() => filter.onChange("all")}>{filter.label}: {filter.options.find((option) => option.value === filter.value)?.label} ×</button>)}</div> : null}
+        {active ? <div className="flex flex-wrap gap-2 text-xs">{filters.filter((filter) => filter.value && filter.value !== "all").map((filter) => <button className="rounded-[6px] border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 font-medium text-[#E5E5E5] transition-colors hover:border-[#454545]" key={filter.label} onClick={() => filter.onChange("all")}>{filter.label}: {filter.options.find((option) => option.value === filter.value)?.label} ×</button>)}</div> : null}
       </CardContent>
     </Card>
   );
@@ -6535,6 +6826,8 @@ function FilterToolbar({
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [savePanelOpen, setSavePanelOpen] = useState(false);
+  const [savePanelPresent, savePanelShown] = useAnimatedPresence(savePanelOpen);
+  const [filterMenuPresent, filterMenuShown] = useAnimatedPresence(filterMenuOpen);
   const [viewName, setViewName] = useState("");
   const [savedViews, setSavedViews] = useState([]);
   const [enabledFilterIds, setEnabledFilterIds] = useState(() =>
@@ -6694,8 +6987,13 @@ function FilterToolbar({
             </Button>
           </div>
         </div>
-        {savePanelOpen ? (
-          <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3 sm:flex-row sm:items-end">
+        {savePanelPresent ? (
+          <div
+            data-direction="down"
+            data-open={savePanelShown ? "true" : "false"}
+            inert={!savePanelOpen}
+            className="dropdown-panel flex flex-col gap-2 rounded-xl border bg-muted/30 p-3 sm:flex-row sm:items-end"
+          >
             <div className="min-w-0 flex-1">
               <Field
                 label="View name"
@@ -6709,8 +7007,13 @@ function FilterToolbar({
             </Button>
           </div>
         ) : null}
-        {filterMenuOpen ? (
-          <div className="hidden flex-wrap gap-2 rounded-xl border bg-muted/30 p-3 lg:flex">
+        {filterMenuPresent ? (
+          <div
+            data-direction="down"
+            data-open={filterMenuShown ? "true" : "false"}
+            inert={!filterMenuOpen}
+            className="dropdown-panel hidden flex-wrap gap-2 rounded-xl border bg-muted/30 p-3 lg:flex"
+          >
             <span className="w-full text-xs font-semibold uppercase tracking-wider text-muted-foreground">Add a field to this view</span>
             {optionalFilters.map((filter) => (
               <button
@@ -6763,7 +7066,7 @@ function FilterToolbar({
             {query ? (
               <button
                 type="button"
-                className="rounded-full bg-secondary px-3 py-1 font-semibold"
+                className="rounded-[6px] border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 font-medium text-[#E5E5E5] transition-colors hover:border-[#454545]"
                 onClick={() => onQuery("")}
               >
                 Search: {query} ×
@@ -6772,7 +7075,7 @@ function FilterToolbar({
             {activeFilters.map((filter) => (
               <button
                 type="button"
-                className="rounded-full bg-secondary px-3 py-1 font-semibold"
+                className="rounded-[6px] border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 font-medium text-[#E5E5E5] transition-colors hover:border-[#454545]"
                 key={filter.id || filter.label}
                 onClick={() => filter.onChange("all")}
               >
@@ -6787,8 +7090,8 @@ function FilterToolbar({
 }
 
 function Departments({ data, refresh, notify }) {
-  const defaults = { query: "", status: "active", sort: "name", page: "1", pageSize: "10" };
-  const [view, setView, resetView] = useDataViewState("departments", defaults);
+  const defaults = { query: "", status: "all", sort: "name", page: "1", pageSize: "10" };
+  const [view, setView] = useDataViewState("departments", defaults);
   const query = view.query;
   const status = view.status;
   const sort = view.sort;
@@ -6796,15 +7099,43 @@ function Departments({ data, refresh, notify }) {
   const pageSize = Number(view.pageSize) || 10;
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({ name: "", code: "", status: "active" });
-  const employeesByDepartment = (id) => data.employees.filter((item) => item.department_id === id);
-  const jobsByDepartment = (id) => data["job-profiles"].filter((item) => item.department_id === id);
-  const rows = data.departments.filter((item) => (status === "all" || item.status === status) && `${item.name} ${item.code}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => {
-    const left = String(a[sort] || a.name).toLowerCase();
-    const right = String(b[sort] || b.name).toLowerCase();
-    return left.localeCompare(right);
-  });
+
+  const employeesByDepartment = (id) =>
+    data.employees.filter((item) => item.department_id === id);
+  const jobsByDepartment = (id) =>
+    data["job-profiles"].filter((item) => item.department_id === id);
+
+  const rows = useMemo(
+    () =>
+      data.departments
+        .filter(
+          (item) =>
+            (status === "all" || item.status === status) &&
+            `${item.name} ${item.code}`.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .sort((left, right) => {
+          const leftValue = String(left[sort] || left.name).toLowerCase();
+          const rightValue = String(right[sort] || right.name).toLowerCase();
+          return leftValue.localeCompare(rightValue);
+        }),
+    [data.departments, status, query, sort],
+  );
+
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
+
+  const activeCount = useMemo(
+    () => data.departments.filter((item) => item.status === "active").length,
+    [data.departments],
+  );
+  const assignedEmployeesCount = useMemo(
+    () => data.employees.filter((item) => Boolean(item.department_id)).length,
+    [data.employees],
+  );
+
+  const hasFilters = Boolean(query.trim()) || status !== "all" || sort !== "name";
+  const clearFilters = () => setView({ ...defaults });
+
   const submit = async (event) => {
     event.preventDefault();
     try {
@@ -6813,28 +7144,256 @@ function Departments({ data, refresh, notify }) {
       notify(modal === "create" ? "Department created." : "Department updated.");
       setModal(null);
       await refresh();
-    } catch (error) { notify(error.message, "error"); }
+    } catch (error) {
+      notify(error.message, "error");
+    }
   };
+
   const toggle = async (item) => {
     const employeeCount = employeesByDepartment(item.department_id).length;
     const jobCount = jobsByDepartment(item.department_id).length;
     const next = item.status === "active" ? "inactive" : "active";
-    if (!window.confirm(`${next === "inactive" ? "Deactivate" : "Activate"} ${item.name}? ${employeeCount} employees and ${jobCount} jobs reference this department.`)) return;
-    try { await api.update("departments", item.department_id, { ...item, status: next }); notify(`Department ${next}.`); await refresh(); } catch (error) { notify(error.message, "error"); }
+    if (
+      !window.confirm(
+        `${next === "inactive" ? "Deactivate" : "Activate"} ${item.name}? ${employeeCount} employees and ${jobCount} jobs reference this department.`,
+      )
+    )
+      return;
+    try {
+      await api.update("departments", item.department_id, { ...item, status: next });
+      notify(`Department ${next}.`);
+      await refresh();
+    } catch (error) {
+      notify(error.message, "error");
+    }
   };
+
   return (
-    <div className="space-y-5">
-      <Header title="Departments" detail="Maintain tenant departments while preserving historical assignments." action={<Button onClick={() => { setForm({ name: "", code: "", status: "active" }); setModal("create"); }}>Add department</Button>} />
-      <FilterToolbar viewKey="departments" viewState={view} onApplyState={(next) => setView({ ...defaults, ...next })} query={query} onQuery={(value) => setView({ query: value, page: "1" })} sort={sort} onSort={(value) => setView({ sort: value, page: "1" })} sortOptions={[{ value: "name", label: "Name" }, { value: "code", label: "Code" }, { value: "status", label: "Status" }]} resultCount={rows.length} filters={[{ id: "status", label: "Status", value: status, onChange: (value) => setView({ status: value, page: "1" }), options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "all", label: "All statuses" }] }]} onClear={() => setView({ ...defaults, status: "all" })} />
-      {visible.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[680px] text-left text-sm"><thead><tr className="border-b">{["Department", "Code", "Employees", "Jobs", "Status", "Actions"].map((label) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map((item) => <tr className="border-b last:border-0" key={item.department_id}><td className="p-4 font-semibold">{item.name}</td><td className="p-4">{item.code}</td><td className="p-4">{employeesByDepartment(item.department_id).length}</td><td className="p-4">{jobsByDepartment(item.department_id).length}</td><td className="p-4"><Status value={item.status} /></td><td className="p-4"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { setForm({ name: item.name, code: item.code, status: item.status }); setModal(item); }}>Edit</Button><Button size="sm" variant="outline" onClick={() => toggle(item)}>{item.status === "active" ? "Deactivate" : "Activate"}</Button></div></td></tr>)}</tbody></table><Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={rows.length} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No departments match" detail="Clear the filters or add a department." />}
-      {modal ? <Modal title={modal === "create" ? "Add department" : "Edit department"} close={() => setModal(null)}><form className="space-y-4" onSubmit={submit}><Field label="Department name" value={form.name} required onChange={(value) => setForm({ ...form, name: value })} /><Field label="Code" value={form.code} required onChange={(value) => setForm({ ...form, code: value.toUpperCase() })} /><label className="block text-sm font-semibold">Status<select aria-label="Department status" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="active">Active</option><option value="inactive">Inactive</option></select></label><Button className="w-full">Save department</Button></form></Modal> : null}
+    <div className="space-y-6">
+      <Header
+        title="Departments"
+        detail="Maintain tenant departments while preserving historical assignments."
+        action={
+          <Button
+            onClick={() => {
+              setForm({ name: "", code: "", status: "active" });
+              setModal("create");
+            }}
+          >
+            Add department
+          </Button>
+        }
+      />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {data.departments.length}{" "}
+        {data.departments.length === 1 ? "department" : "departments"} · {activeCount} active ·{" "}
+        {assignedEmployeesCount} assigned{" "}
+        {assignedEmployeesCount === 1 ? "employee" : "employees"}
+      </p>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full sm:w-96 lg:w-[28rem]">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search departments"
+            value={query}
+            onChange={(event) => setView({ query: event.target.value, page: "1" })}
+            placeholder="Search department name or code…"
+            className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Department status filter"
+              value={status}
+              onChange={(event) => setView({ status: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Sort departments"
+              value={sort}
+              onChange={(event) => setView({ sort: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="name">Sort: Name</option>
+              <option value="code">Sort: Code</option>
+              <option value="status">Sort: Status</option>
+            </select>
+          </div>
+
+          {hasFilters ? (
+            <Button type="button" variant="ghost" size="sm" className="h-10" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {visible.length ? (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Departments list"
+          className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Department
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Code
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 text-right font-semibold">
+                    Employees
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 text-right font-semibold">
+                    Jobs
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 text-right font-semibold">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1F1F1F]">
+                {visible.map((item) => (
+                  <tr
+                    key={item.department_id}
+                    className="transition-colors hover:bg-[#171717]"
+                  >
+                    <td className="px-5 py-4 font-semibold text-white">{item.name}</td>
+                    <td className="px-5 py-4 font-mono text-xs uppercase tracking-wide text-[#D4D4D4]">
+                      {item.code}
+                    </td>
+                    <td className="px-5 py-4 text-right tabular-nums text-[#E5E5E5]">
+                      {employeesByDepartment(item.department_id).length}
+                    </td>
+                    <td className="px-5 py-4 text-right tabular-nums text-[#E5E5E5]">
+                      {jobsByDepartment(item.department_id).length}
+                    </td>
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <Status value={item.status} />
+                    </td>
+                    <td className="px-5 py-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setForm({ name: item.name, code: item.code, status: item.status });
+                            setModal(item);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => toggle(item)}>
+                          {item.status === "active" ? "Deactivate" : "Activate"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            total={rows.length}
+            onPage={(value) => setView({ page: String(value) })}
+            onPageSize={(value) => setView({ pageSize: String(value), page: "1" })}
+          />
+        </div>
+      ) : (
+        <Empty title="No departments match" detail="Clear the filters or add a department." />
+      )}
+
+      {modal ? (
+        <Modal
+          title={modal === "create" ? "Add department" : "Edit department"}
+          close={() => setModal(null)}
+          maxWidth="max-w-lg"
+        >
+          <form className="space-y-5" onSubmit={submit}>
+            <p className="text-sm leading-relaxed text-[#A3A3A3]">
+              Departments group job profiles and employee reporting records across your organization.
+            </p>
+            <div className="space-y-5">
+              <Field
+                label="Department name"
+                placeholder="e.g. People Experience"
+                value={form.name}
+                required
+                autoFocus
+                onChange={(value) => setForm({ ...form, name: value })}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Code"
+                  placeholder="e.g. PEOPLE"
+                  value={form.code}
+                  required
+                  onChange={(value) => setForm({ ...form, code: value.toUpperCase() })}
+                />
+                <label className="block text-sm font-semibold text-white">
+                  Status
+                  <select
+                    aria-label="Department status"
+                    value={form.status}
+                    onChange={(event) => setForm({ ...form, status: event.target.value })}
+                    className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
+              <ModalCancelButton onClick={() => setModal(null)}>
+                Cancel
+              </ModalCancelButton>
+              <Button type="submit">Save department</Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }
 
 function Directory({ data, refresh, notify, user, onUserChange }) {
-  const viewDefaults = { query: "", status: "active", department: "all", job: "all", location: "all", sort: "name", page: "1", pageSize: "10" };
-  const [view, setView, resetView] = useDataViewState("directory", viewDefaults);
+  const viewDefaults = {
+    query: "",
+    status: "all",
+    department: "all",
+    job: "all",
+    location: "all",
+    sort: "name",
+    page: "1",
+    pageSize: "10",
+  };
+  const [view, setView] = useDataViewState("directory", viewDefaults);
   const query = view.query;
   const status = view.status;
   const department = view.department;
@@ -6844,29 +7403,152 @@ function Directory({ data, refresh, notify, user, onUserChange }) {
   const page = Number(view.page) || 1;
   const pageSize = Number(view.pageSize) || 10;
   const [modal, setModal] = useState(null);
+  const [detailItem, setDetailItem] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
-  const jobs = new Map(data["job-profiles"].map((item) => [item.job_id, item.title]));
-  const activeJobs = data["job-profiles"].filter((item) => item.status === "active");
-  const departments = new Map(data.departments.map((item) => [item.department_id, item.name]));
-  const locations = new Map(data.locations.map((item) => [item.location_id, item.name]));
-  const managers = new Map(data.employees.map((item) => [item.employee_id, item.name]));
-  const userByEmployee = new Map(data.users.map((item) => [item.employee_id, item]));
+
+  const jobs = useMemo(
+    () => new Map(data["job-profiles"].map((item) => [item.job_id, item.title])),
+    [data["job-profiles"]],
+  );
+  const activeJobs = useMemo(
+    () => data["job-profiles"].filter((item) => item.status === "active"),
+    [data["job-profiles"]],
+  );
+  const departments = useMemo(
+    () => new Map(data.departments.map((item) => [item.department_id, item.name])),
+    [data.departments],
+  );
+  const locations = useMemo(
+    () => new Map(data.locations.map((item) => [item.location_id, item.name])),
+    [data.locations],
+  );
+  const holidayCalendars = useMemo(
+    () =>
+      new Map(
+        (data["holiday-calendars"] || []).map((item) => [item.holiday_calendar_id, item.name]),
+      ),
+    [data["holiday-calendars"]],
+  );
+  const schedules = useMemo(
+    () => new Map((data["work-schedules"] || []).map((item) => [item.schedule_id, item.name])),
+    [data["work-schedules"]],
+  );
+  const managers = useMemo(
+    () => new Map(data.employees.map((item) => [item.employee_id, item.name])),
+    [data.employees],
+  );
+  const userByEmployee = useMemo(
+    () => new Map(data.users.map((item) => [item.employee_id, item])),
+    [data.users],
+  );
+
   const defaults = () => {
     const employee_id = `employee-${crypto.randomUUID()}`;
-    return { employee_id, employee_number: `${user.tenant_id.toUpperCase()}-${employee_id.slice(-8).toUpperCase()}`, name: "", job_id: activeJobs[0]?.job_id || "", manager_id: "", department_id: data.departments[0]?.department_id || "", location_id: data.locations[0]?.location_id || "", holiday_calendar_id: data["holiday-calendars"][0]?.holiday_calendar_id || "", schedule_id: data["work-schedules"][0]?.schedule_id || "", start_date: new Date().toISOString().slice(0, 10), status: "active", account_enabled: false, account_exists: false, email: "", password: "", roles: ["Employee"] };
+    return {
+      employee_id,
+      employee_number: `${user.tenant_id.toUpperCase()}-${employee_id.slice(-8).toUpperCase()}`,
+      name: "",
+      job_id: activeJobs[0]?.job_id || "",
+      manager_id: "",
+      department_id: data.departments[0]?.department_id || "",
+      location_id: data.locations[0]?.location_id || "",
+      holiday_calendar_id: data["holiday-calendars"][0]?.holiday_calendar_id || "",
+      schedule_id: data["work-schedules"][0]?.schedule_id || "",
+      start_date: new Date().toISOString().slice(0, 10),
+      status: "active",
+      account_enabled: false,
+      account_exists: false,
+      email: "",
+      password: "",
+      roles: ["Employee"],
+    };
   };
-  const rows = data.employees.filter((item) => (status === "all" || item.status === status) && (department === "all" || item.department_id === department) && (job === "all" || item.job_id === job) && (location === "all" || item.location_id === location) && `${item.name} ${item.employee_number}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => {
-    const left = String(sort === "department" ? departments.get(a.department_id) : sort === "job" ? jobs.get(a.job_id) : sort === "location" ? locations.get(a.location_id) : a.name).toLowerCase();
-    const right = String(sort === "department" ? departments.get(b.department_id) : sort === "job" ? jobs.get(b.job_id) : sort === "location" ? locations.get(b.location_id) : b.name).toLowerCase();
-    return left.localeCompare(right);
-  });
+
+  const rows = useMemo(
+    () =>
+      data.employees
+        .filter(
+          (item) =>
+            (status === "all" || item.status === status) &&
+            (department === "all" || item.department_id === department) &&
+            (job === "all" || item.job_id === job) &&
+            (location === "all" || item.location_id === location) &&
+            `${item.name} ${item.employee_number}`
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+        )
+        .sort((a, b) => {
+          const left = String(
+            sort === "department"
+              ? departments.get(a.department_id)
+              : sort === "job"
+                ? jobs.get(a.job_id)
+                : sort === "location"
+                  ? locations.get(a.location_id)
+                  : a.name,
+          ).toLowerCase();
+          const right = String(
+            sort === "department"
+              ? departments.get(b.department_id)
+              : sort === "job"
+                ? jobs.get(b.job_id)
+                : sort === "location"
+                  ? locations.get(b.location_id)
+                  : b.name,
+          ).toLowerCase();
+          return left.localeCompare(right);
+        }),
+    [data.employees, status, department, job, location, query, sort, departments, jobs, locations],
+  );
+
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
+  const activeCount = useMemo(
+    () => data.employees.filter((item) => item.status === "active").length,
+    [data.employees],
+  );
+  const provisionedCount = useMemo(
+    () => data.employees.filter((item) => userByEmployee.has(item.employee_id)).length,
+    [data.employees, userByEmployee],
+  );
+  const hasFilters =
+    Boolean(query.trim()) ||
+    status !== "all" ||
+    department !== "all" ||
+    job !== "all" ||
+    location !== "all" ||
+    sort !== "name";
+  const clearFilters = () => setView({ ...viewDefaults, status: "all" });
+
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const openCreate = () => { setForm(defaults()); setModal("create"); };
-  const accountRole = (account) => account?.capabilities?.includes("users:write") ? "HR Manager" : account?.capabilities?.includes("leave:approve") ? "Reporting Manager" : "Employee";
-  const openEdit = (item) => { const account = userByEmployee.get(item.employee_id); const roles = [accountRole(account)]; setForm({ ...defaults(), ...item, manager_id: item.manager_id || "", schedule_id: item.work_schedule?.schedule_id || "", account_enabled: false, account_exists: Boolean(account), email: account?.email || "", roles, initial_roles: roles, password: "" }); setModal(item); };
+  const openCreate = () => {
+    setForm(defaults());
+    setModal("create");
+  };
+  const accountRole = (account) =>
+    account?.capabilities?.includes("users:write")
+      ? "HR Manager"
+      : account?.capabilities?.includes("leave:approve")
+        ? "Reporting Manager"
+        : "Employee";
+  const openEdit = (item) => {
+    const account = userByEmployee.get(item.employee_id);
+    const roles = [accountRole(account)];
+    setForm({
+      ...defaults(),
+      ...item,
+      manager_id: item.manager_id || "",
+      schedule_id: item.work_schedule?.schedule_id || "",
+      account_enabled: false,
+      account_exists: Boolean(account),
+      email: account?.email || "",
+      roles,
+      initial_roles: roles,
+      password: "",
+    });
+    setModal(item);
+  };
   const copyInvitationLink = async (url) => {
     if (!url) return false;
     if (navigator.clipboard?.writeText) {
@@ -6880,31 +7562,647 @@ function Directory({ data, refresh, notify, user, onUserChange }) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const body = { ...(modal === "create" ? { employee_id: form.employee_id } : {}), employee_number: form.employee_number, name: form.name, job_id: form.job_id, manager_id: form.manager_id || null, department_id: form.department_id, location_id: form.location_id, holiday_calendar_id: form.holiday_calendar_id, work_schedule: { schedule_id: form.schedule_id }, start_date: form.start_date, status: form.status };
+    const body = {
+      ...(modal === "create" ? { employee_id: form.employee_id } : {}),
+      employee_number: form.employee_number,
+      name: form.name,
+      job_id: form.job_id,
+      manager_id: form.manager_id || null,
+      department_id: form.department_id,
+      location_id: form.location_id,
+      holiday_calendar_id: form.holiday_calendar_id,
+      work_schedule: { schedule_id: form.schedule_id },
+      start_date: form.start_date,
+      status: form.status,
+    };
     try {
-      if ((modal === "create" || !form.account_exists) && form.account_enabled) body.account = { enabled: true, email: form.email, invite: true, roles: form.roles };
-      else if (form.account_exists && form.roles[0] !== form.initial_roles[0]) body.account = { roles: form.roles };
-      const result = modal === "create" ? await api.createDirectoryEntry(body) : await api.updateDirectoryEntry(modal.employee_id, body);
-      const copied = result?.account?.invite_url ? await copyInvitationLink(result.account.invite_url) : false;
-      notify(result?.account?.invite_url ? `${modal === "create" ? "Employee added" : "Employee updated"}. ${copied ? "The one-time invitation link was copied." : "Copy the one-time invitation link from the prompt."}` : modal === "create" ? "Employee added to the directory." : result?.account?.changed ? "Employee assignment and portal role updated." : body.account?.enabled ? "Employee updated and portal login created." : "Employee assignment updated."); setModal(null); if (modal?.employee_id === user?.employee_id && result?.account?.changed) onUserChange(await api.me()); else await refresh();
-    } catch (error) { notify(error.message, "error"); }
-    finally { setBusy(false); }
-  };
-  const resetPassword = async (item) => {
-    if (!window.confirm(`Generate a password reset link for ${item.name}? Their current password remains active until they use the link.`)) return;
-    if (busy) return;
-    setBusy(true);
-    try {
-      const result = await api.resetDirectoryPassword(item.employee_id);
-      const copied = await copyInvitationLink(result.invite_url);
-      notify(copied ? "Password reset link copied. Share it securely with the employee." : "Copy the password reset link from the prompt.");
+      if ((modal === "create" || !form.account_exists) && form.account_enabled)
+        body.account = { enabled: true, email: form.email, invite: true, roles: form.roles };
+      else if (form.account_exists && form.roles[0] !== form.initial_roles[0])
+        body.account = { roles: form.roles };
+      const result =
+        modal === "create"
+          ? await api.createDirectoryEntry(body)
+          : await api.updateDirectoryEntry(modal.employee_id, body);
+      const copied = result?.account?.invite_url
+        ? await copyInvitationLink(result.account.invite_url)
+        : false;
+      notify(
+        result?.account?.invite_url
+          ? `${modal === "create" ? "Employee added" : "Employee updated"}. ${copied ? "The one-time invitation link was copied." : "Copy the one-time invitation link from the prompt."}`
+          : modal === "create"
+            ? "Employee added to the directory."
+            : result?.account?.changed
+              ? "Employee assignment and portal role updated."
+              : body.account?.enabled
+                ? "Employee updated and portal login created."
+                : "Employee assignment updated.",
+      );
+      setModal(null);
+      if (modal?.employee_id === user?.employee_id && result?.account?.changed)
+        onUserChange(await api.me());
+      else await refresh();
     } catch (error) {
       notify(error.message, "error");
     } finally {
       setBusy(false);
     }
   };
-  return <div className="space-y-5"><Header title="Employee directory" detail="Tenant-scoped employees, reporting assignments, and portal access." action={<Button onClick={openCreate}>Add employee</Button>} /><FilterToolbar viewKey="directory" viewState={view} onApplyState={(next) => setView({ ...viewDefaults, ...next })} query={query} onQuery={(value) => setView({ query: value, page: "1" })} sort={sort} onSort={(value) => setView({ sort: value, page: "1" })} sortOptions={[{ value: "name", label: "Name" }, { value: "department", label: "Department" }, { value: "job", label: "Job" }, { value: "location", label: "Location" }]} resultCount={rows.length} filters={[{ id: "status", label: "Status", value: status, onChange: (value) => setView({ status: value, page: "1" }), options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "all", label: "All statuses" }] }, { id: "department", label: "Department", value: department, onChange: (value) => setView({ department: value, page: "1" }), options: [{ value: "all", label: "All departments" }, ...data.departments.map((item) => ({ value: item.department_id, label: item.name }))] }, { id: "job", label: "Job", value: job, onChange: (value) => setView({ job: value, page: "1" }), options: [{ value: "all", label: "All jobs" }, ...data["job-profiles"].map((item) => ({ value: item.job_id, label: item.title }))] }, { id: "location", label: "Location", value: location, onChange: (value) => setView({ location: value, page: "1" }), options: [{ value: "all", label: "All locations" }, ...data.locations.map((item) => ({ value: item.location_id, label: item.name }))] }]} onClear={() => resetView()} />{visible.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[1050px] text-left text-sm"><thead><tr className="border-b">{["Employee", "Job", "Department", "Manager", "Location", "Start date", "Login", "Status", "Actions"].map((label) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map((item) => <tr className="border-b last:border-0" key={item.employee_id}><td className="p-4"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-lg bg-secondary font-bold">{initials(item.name)}</span><span><b>{item.name}</b><span className="block text-xs text-muted-foreground">{item.employee_number}</span></span></div></td><td className="p-4">{jobs.get(item.job_id)}</td><td className="p-4">{departments.get(item.department_id)}</td><td className="p-4">{managers.get(item.manager_id) || "None"}</td><td className="p-4">{locations.get(item.location_id)}</td><td className="p-4">{date(item.start_date)}</td><td className="p-4">{userByEmployee.has(item.employee_id) ? "Enabled" : "Not provisioned"}</td><td className="p-4"><Status value={item.status} /></td><td className="p-4"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => openEdit(item)}>Edit</Button>{userByEmployee.has(item.employee_id) ? <Button size="sm" variant="outline" onClick={() => resetPassword(item)}>Reset password</Button> : null}</div></td></tr>)}</tbody></table><Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={rows.length} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No employees match" detail="Clear the filters or add an employee." />}{modal ? <Modal title={modal === "create" ? "Add employee" : `Edit ${modal.name}`} close={() => setModal(null)}><form className="space-y-4" onSubmit={submit}><div className="grid gap-3 sm:grid-cols-2"><Field label="Employee number" value={form.employee_number} required onChange={(value) => update("employee_number", value)} /><Field label="Full name" value={form.name} required onChange={(value) => update("name", value)} /></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Job<select aria-label="Employee job" required value={form.job_id} onChange={(event) => update("job_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{activeJobs.map((item) => <option value={item.job_id} key={item.job_id}>{item.title}</option>)}</select></label><label className="text-sm font-semibold">Department<select aria-label="Employee department" required value={form.department_id} onChange={(event) => update("department_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{data.departments.map((item) => <option value={item.department_id} key={item.department_id}>{item.name}</option>)}</select></label></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Reporting manager<select aria-label="Reporting manager" value={form.manager_id} onChange={(event) => update("manager_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="">No manager</option>{data.employees.filter((item) => item.employee_id !== modal?.employee_id && item.status === "active").map((item) => <option value={item.employee_id} key={item.employee_id}>{item.name}</option>)}</select></label><label className="text-sm font-semibold">Location<select aria-label="Employee location" required value={form.location_id} onChange={(event) => update("location_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{data.locations.map((item) => <option value={item.location_id} key={item.location_id}>{item.name}</option>)}</select></label></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Holiday calendar<select aria-label="Employee holiday calendar" required value={form.holiday_calendar_id} onChange={(event) => update("holiday_calendar_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{data["holiday-calendars"].map((item) => <option value={item.holiday_calendar_id} key={item.holiday_calendar_id}>{item.name}</option>)}</select></label><label className="text-sm font-semibold">Work schedule<select aria-label="Work schedule" required value={form.schedule_id} onChange={(event) => update("schedule_id", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{data["work-schedules"].map((item) => <option value={item.schedule_id} key={item.schedule_id}>{item.name}</option>)}</select></label></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Start date" type="date" required value={form.start_date} onChange={(value) => update("start_date", value)} /><label className="text-sm font-semibold">Status<select aria-label="Employee status" value={form.status} onChange={(event) => update("status", event.target.value)} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="active">Active</option><option value="inactive">Inactive</option></select></label></div>{(modal === "create" || !form.account_exists) ? <div className="space-y-3 rounded-xl border bg-muted/30 p-4"><p className="font-semibold">Portal access</p><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.account_enabled} onChange={(event) => update("account_enabled", event.target.checked)} />Create portal login and invitation link</label>{form.account_enabled ? <><Field label="Login email" type="email" required value={form.email} onChange={(value) => update("email", value)} /><label className="text-sm font-semibold">Role<select aria-label="Portal role" value={form.roles[0]} onChange={(event) => update("roles", [event.target.value])} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option>Employee</option><option>Reporting Manager</option><option>HR Manager</option></select></label><p className="text-xs text-muted-foreground">Saving creates a one-time invitation link. No email is sent and no password is requested here.</p></> : null}</div> : form.account_exists ? <div className="space-y-3 rounded-xl border bg-muted/30 p-4"><p className="font-semibold">Portal access</p><label className="text-sm font-semibold">Role<select aria-label="Portal role" value={form.roles[0]} onChange={(event) => update("roles", [event.target.value])} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option>Employee</option><option>Reporting Manager</option><option>HR Manager</option></select></label><p className="text-xs text-muted-foreground">Role changes take effect on the account&apos;s next request and are recorded in the audit log.</p></div> : null}<Button className="w-full" disabled={busy}>{busy ? "Saving employee…" : "Save employee"}</Button></form></Modal> : null}</div>;
+  const resetPassword = async (item) => {
+    if (
+      !window.confirm(
+        `Generate a password reset link for ${item.name}? Their current password remains active until they use the link.`,
+      )
+    )
+      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await api.resetDirectoryPassword(item.employee_id);
+      const copied = await copyInvitationLink(result.invite_url);
+      notify(
+        copied
+          ? "Password reset link copied. Share it securely with the employee."
+          : "Copy the password reset link from the prompt.",
+      );
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Employee directory"
+        detail="Tenant-scoped employees, reporting assignments, and portal access."
+        action={<Button onClick={openCreate}>Add employee</Button>}
+      />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {data.employees.length}{" "}
+        {data.employees.length === 1 ? "employee" : "employees"} · {activeCount} active ·{" "}
+        {provisionedCount} with login
+      </p>
+
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
+        <div className="relative w-full sm:w-96 lg:w-[28rem] 2xl:w-80">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search employees"
+            value={query}
+            onChange={(event) => setView({ query: event.target.value, page: "1" })}
+            placeholder="Search employee name or number…"
+            className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 2xl:justify-end">
+          <div className="w-full sm:w-36">
+            <select
+              aria-label="Employee status filter"
+              value={status}
+              onChange={(event) => setView({ status: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div className="w-full sm:w-44">
+            <select
+              aria-label="Department filter"
+              value={department}
+              onChange={(event) => setView({ department: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All departments</option>
+              {data.departments.map((item) => (
+                <option value={item.department_id} key={item.department_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full sm:w-44">
+            <select
+              aria-label="Job filter"
+              value={job}
+              onChange={(event) => setView({ job: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All jobs</option>
+              {data["job-profiles"].map((item) => (
+                <option value={item.job_id} key={item.job_id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Location filter"
+              value={location}
+              onChange={(event) => setView({ location: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All locations</option>
+              {data.locations.map((item) => (
+                <option value={item.location_id} key={item.location_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Sort employees"
+              value={sort}
+              onChange={(event) => setView({ sort: event.target.value, page: "1" })}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="name">Sort: Name</option>
+              <option value="department">Sort: Department</option>
+              <option value="job">Sort: Job</option>
+              <option value="location">Sort: Location</option>
+            </select>
+          </div>
+
+          {hasFilters ? (
+            <Button type="button" variant="ghost" size="sm" className="h-10" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {visible.length ? (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Employee directory"
+          className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Employee
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Job
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Department
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 text-right font-semibold">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1F1F1F]">
+                {visible.map((item) => (
+                  <tr
+                    key={item.employee_id}
+                    onClick={(event) => {
+                      if (event.target.closest("button, a, input, select")) return;
+                      setDetailItem(item);
+                    }}
+                    className="group cursor-pointer transition-colors hover:bg-[#171717]"
+                  >
+                    <td className="px-5 py-4 align-middle">
+                      <button
+                        type="button"
+                        onClick={() => setDetailItem(item)}
+                        className="flex w-full items-center gap-3 rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1A1A1A] text-xs font-semibold text-white">
+                          {initials(item.name)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-white transition-colors group-hover:text-accent">
+                            {item.name}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs tabular-nums text-[#A3A3A3]">
+                            {item.employee_number}
+                          </span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="px-5 py-4 align-middle text-[#E5E5E5]">
+                      {jobs.get(item.job_id) || "—"}
+                    </td>
+                    <td className="px-5 py-4 align-middle text-[#D4D4D4]">
+                      {departments.get(item.department_id) || "—"}
+                    </td>
+                    <td className="px-5 py-4 align-middle whitespace-nowrap">
+                      <Status value={item.status} />
+                    </td>
+                    <td className="px-5 py-4 align-middle text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => openEdit(item)}>
+                          Edit
+                        </Button>
+                        {userByEmployee.has(item.employee_id) ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => resetPassword(item)}
+                          >
+                            Reset password
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            total={rows.length}
+            onPage={(value) => setView({ page: String(value) })}
+            onPageSize={(value) => setView({ pageSize: String(value), page: "1" })}
+          />
+        </div>
+      ) : (
+        <Empty title="No employees match" detail="Clear the filters or add an employee." />
+      )}
+
+      {detailItem ? (
+        <Modal
+          title="Employee details"
+          closeDisabled={busy}
+          close={() => setDetailItem(null)}
+          maxWidth="max-w-xl"
+        >
+          {(() => {
+            const account = userByEmployee.get(detailItem.employee_id);
+            const scheduleId = detailItem.work_schedule?.schedule_id;
+            return (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-4 rounded-[12px] border border-[#262626] bg-[#161616] p-4">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] border border-[#2E2E2E] bg-[#1F1F1F] text-sm font-semibold text-white">
+                      {initials(detailItem.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-base font-semibold text-white">
+                        {detailItem.name}
+                      </h2>
+                      <p className="mt-0.5 truncate text-xs tabular-nums text-[#A3A3A3]">
+                        {detailItem.employee_number}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <Status value={detailItem.status} />
+                  </div>
+                </div>
+
+                <dl className="grid gap-4 rounded-[12px] border border-[#262626] bg-[#141414] p-5 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Job
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-white">
+                      {jobs.get(detailItem.job_id) || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Department
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-white">
+                      {departments.get(detailItem.department_id) || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Reporting manager
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#E5E5E5]">
+                      {managers.get(detailItem.manager_id) || "None"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Location
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#E5E5E5]">
+                      {locations.get(detailItem.location_id) || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Start date
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium tabular-nums text-[#E5E5E5]">
+                      {date(detailItem.start_date)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Work schedule
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#E5E5E5]">
+                      {schedules.get(scheduleId) || "Default schedule"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Holiday calendar
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#E5E5E5]">
+                      {holidayCalendars.get(detailItem.holiday_calendar_id) || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">
+                      Portal login
+                    </dt>
+                    <dd className="mt-1 break-words text-sm font-medium text-[#E5E5E5]">
+                      {account ? `${accountRole(account)} · ${account.email}` : "Not provisioned"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+                  <div>
+                    {account ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => resetPassword(detailItem)}
+                      >
+                        Reset password
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <ModalCancelButton disabled={busy} onClick={() => setDetailItem(null)}>
+                      Close
+                    </ModalCancelButton>
+                    <ModalCancelButton
+                      variant="default"
+                      disabled={busy}
+                      onClick={() => {
+                        const target = detailItem;
+                        setDetailItem(null);
+                        openEdit(target);
+                      }}
+                    >
+                      Edit employee
+                    </ModalCancelButton>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      ) : null}
+
+      {modal ? (
+        <Modal
+          title={modal === "create" ? "Add employee" : `Edit ${modal.name}`}
+          closeDisabled={busy}
+          close={() => setModal(null)}
+          maxWidth="max-w-2xl"
+        >
+          <form className="space-y-5" onSubmit={submit}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Employee number"
+                value={form.employee_number}
+                required
+                onChange={(value) => update("employee_number", value)}
+              />
+              <Field
+                label="Full name"
+                value={form.name}
+                required
+                onChange={(value) => update("name", value)}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-white">
+                Job
+                <select
+                  aria-label="Employee job"
+                  required
+                  value={form.job_id}
+                  onChange={(event) => update("job_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {activeJobs.map((item) => (
+                    <option value={item.job_id} key={item.job_id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-white">
+                Department
+                <select
+                  aria-label="Employee department"
+                  required
+                  value={form.department_id}
+                  onChange={(event) => update("department_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {data.departments.map((item) => (
+                    <option value={item.department_id} key={item.department_id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-white">
+                Reporting manager
+                <select
+                  aria-label="Reporting manager"
+                  value={form.manager_id}
+                  onChange={(event) => update("manager_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  <option value="">No manager</option>
+                  {data.employees
+                    .filter((item) => item.employee_id !== modal?.employee_id && item.status === "active")
+                    .map((item) => (
+                      <option value={item.employee_id} key={item.employee_id}>
+                        {item.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-white">
+                Location
+                <select
+                  aria-label="Employee location"
+                  required
+                  value={form.location_id}
+                  onChange={(event) => update("location_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {data.locations.map((item) => (
+                    <option value={item.location_id} key={item.location_id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-white">
+                Holiday calendar
+                <select
+                  aria-label="Employee holiday calendar"
+                  required
+                  value={form.holiday_calendar_id}
+                  onChange={(event) => update("holiday_calendar_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {data["holiday-calendars"].map((item) => (
+                    <option value={item.holiday_calendar_id} key={item.holiday_calendar_id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-white">
+                Work schedule
+                <select
+                  aria-label="Work schedule"
+                  required
+                  value={form.schedule_id}
+                  onChange={(event) => update("schedule_id", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {data["work-schedules"].map((item) => (
+                    <option value={item.schedule_id} key={item.schedule_id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Start date"
+                type="date"
+                required
+                value={form.start_date}
+                onChange={(value) => update("start_date", value)}
+              />
+              <label className="text-sm font-semibold text-white">
+                Status
+                <select
+                  aria-label="Employee status"
+                  value={form.status}
+                  onChange={(event) => update("status", event.target.value)}
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </label>
+            </div>
+            {modal === "create" || !form.account_exists ? (
+              <div className="space-y-3 rounded-[12px] border border-[#262626] bg-[#161616] p-4">
+                <p className="text-sm font-semibold text-white">Portal access</p>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#E5E5E5]">
+                  <input
+                    type="checkbox"
+                    checked={form.account_enabled}
+                    onChange={(event) => update("account_enabled", event.target.checked)}
+                    className="h-4 w-4 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                  />
+                  Create portal login and invitation link
+                </label>
+                {form.account_enabled ? (
+                  <div className="grid gap-4 pt-1 sm:grid-cols-2">
+                    <Field
+                      label="Login email"
+                      type="email"
+                      required
+                      value={form.email}
+                      onChange={(value) => update("email", value)}
+                    />
+                    <label className="text-sm font-semibold text-white">
+                      Role
+                      <select
+                        aria-label="Portal role"
+                        value={form.roles[0]}
+                        onChange={(event) => update("roles", [event.target.value])}
+                        className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                      >
+                        <option>Employee</option>
+                        <option>Reporting Manager</option>
+                        <option>HR Manager</option>
+                      </select>
+                    </label>
+                    <p className="text-xs text-[#A3A3A3] sm:col-span-2">
+                      Saving creates a one-time invitation link. No email is sent and no password is
+                      requested here.
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : form.account_exists ? (
+              <div className="space-y-3 rounded-[12px] border border-[#262626] bg-[#161616] p-4">
+                <p className="text-sm font-semibold text-white">Portal access</p>
+                <label className="block text-sm font-semibold text-white">
+                  Role
+                  <select
+                    aria-label="Portal role"
+                    value={form.roles[0]}
+                    onChange={(event) => update("roles", [event.target.value])}
+                    className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                  >
+                    <option>Employee</option>
+                    <option>Reporting Manager</option>
+                    <option>HR Manager</option>
+                  </select>
+                </label>
+                <p className="text-xs text-[#A3A3A3]">
+                  Role changes take effect on the account&apos;s next request and are recorded in the
+                  audit log.
+                </p>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
+              <ModalCancelButton disabled={busy} onClick={() => setModal(null)}>
+                Cancel
+              </ModalCancelButton>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving employee…" : "Save employee"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+    </div>
+  );
 }
 
 function LegacyDirectory({ data }) {
@@ -6990,6 +8288,7 @@ function LegacyDirectory({ data }) {
 function Jobs({ data, refresh, notify }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("title");
   const [modal, setModal] = useState(false);
   const [busy, setBusy] = useState(false);
   const departments = data.departments;
@@ -7002,6 +8301,7 @@ function Jobs({ data, refresh, notify }) {
     max_daily_mins: "",
     effective_from: new Date().toISOString().slice(0, 10),
   });
+
   useEffect(() => {
     if (departments[0] && !form.department_id)
       setForm((value) => ({
@@ -7009,9 +8309,67 @@ function Jobs({ data, refresh, notify }) {
         department_id: departments[0].department_id,
       }));
   }, [departments, form.department_id]);
-  const rows = data["job-profiles"].filter((item) =>
-    (status === "all" || item.status === status) && item.title.toLowerCase().includes(query.toLowerCase()),
+
+  const departmentsById = useMemo(
+    () => new Map((data.departments || []).map((item) => [item.department_id, item.name])),
+    [data.departments],
   );
+
+  const assignedCountByJob = useMemo(() => {
+    const counts = new Map();
+    for (const emp of data.employees || []) {
+      if (emp.status === "active" && emp.job_id) {
+        counts.set(emp.job_id, (counts.get(emp.job_id) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [data.employees]);
+
+  const rows = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    return (data["job-profiles"] || [])
+      .filter((item) => {
+        if (status !== "all" && item.status !== status) return false;
+        if (!normalized) return true;
+        const departmentName = departmentsById.get(item.department_id) || "";
+        return `${item.title} ${departmentName}`.toLowerCase().includes(normalized);
+      })
+      .sort((left, right) => {
+        if (sort === "employees") {
+          return (
+            (assignedCountByJob.get(right.job_id) || 0) -
+              (assignedCountByJob.get(left.job_id) || 0) ||
+            String(left.title || "").localeCompare(String(right.title || ""))
+          );
+        }
+        if (sort === "department") {
+          const leftDept = departmentsById.get(left.department_id) || "";
+          const rightDept = departmentsById.get(right.department_id) || "";
+          return (
+            leftDept.localeCompare(rightDept) ||
+            String(left.title || "").localeCompare(String(right.title || ""))
+          );
+        }
+        return String(left.title || "").localeCompare(String(right.title || ""));
+      });
+  }, [data, status, query, sort, departmentsById, assignedCountByJob]);
+
+  const allJobs = data["job-profiles"] || [];
+  const activeCount = useMemo(
+    () => allJobs.filter((item) => item.status === "active").length,
+    [allJobs],
+  );
+  const otCount = useMemo(
+    () => allJobs.filter((item) => item.status === "active" && item.is_ot_eligible).length,
+    [allJobs],
+  );
+  const hasFilters = Boolean(query.trim()) || status !== "all" || sort !== "title";
+  const clearFilters = () => {
+    setQuery("");
+    setStatus("all");
+    setSort("title");
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -7035,6 +8393,7 @@ function Jobs({ data, refresh, notify }) {
       setBusy(false);
     }
   };
+
   const deactivate = async (item) => {
     if (
       !window.confirm(
@@ -7053,44 +8412,143 @@ function Jobs({ data, refresh, notify }) {
       notify(error.message, "error");
     }
   };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Header
         title="Jobs and policies"
         detail="Effective-dated tenant job profiles and work limits."
         action={<Button onClick={() => setModal(true)}>Create job</Button>}
       />
-      <FilterToolbar viewKey="jobs" resultCount={rows.length} query={query} onQuery={setQuery} filters={[{ label: "Status", value: status, onChange: setStatus, options: [{ value: "all", label: "All statuses" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] }]} onClear={() => { setQuery(""); setStatus("all"); }} />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {allJobs.length} job {allJobs.length === 1 ? "profile" : "profiles"} · {activeCount} active
+        {" · "}
+        {otCount} overtime eligible
+      </p>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full sm:w-96 lg:w-[28rem]">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search job profiles"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search job title or department…"
+            className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Job profile status filter"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div className="w-full sm:w-44">
+            <select
+              aria-label="Sort job profiles"
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="title">Sort: Title</option>
+              <option value="department">Sort: Department</option>
+              <option value="employees">Sort: Assigned</option>
+            </select>
+          </div>
+
+          {hasFilters ? (
+            <Button type="button" variant="ghost" size="sm" className="h-10" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
       {rows.length ? (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {rows.map((item) => (
-            <Card key={item.job_id}>
-              <CardContent className="pt-6">
-                <div className="flex justify-between gap-3">
-                  <div>
-                    <h2>{item.title}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {item.standard_daily_mins} daily ·{" "}
-                      {item.standard_weekly_mins} weekly minutes
-                    </p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {rows.map((item) => {
+            const departmentName = departmentsById.get(item.department_id) || "Unassigned";
+            const assignedCount = assignedCountByJob.get(item.job_id) || 0;
+            return (
+              <article
+                key={item.job_id}
+                className="flex min-w-0 flex-col justify-between rounded-[12px] border border-[#262626] bg-[#121212] p-5 transition-colors hover:border-[#363636]"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h2 className="truncate text-base font-semibold tracking-tight text-white">
+                        {item.title}
+                      </h2>
+                      <p className="mt-1 truncate text-xs text-[#A3A3A3]">
+                        {departmentName}
+                        {item.effective_from ? ` · Effective ${date(item.effective_from)}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0 pt-0.5">
+                      <Status value={item.status} />
+                    </div>
                   </div>
-                  <Status value={item.status} />
+
+                  <div className="mt-5 grid grid-cols-3 gap-4 border-y border-[#1F1F1F] py-4">
+                    <div>
+                      <p className="text-[11px] font-medium text-[#8E8E8E]">Daily schedule</p>
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                        {formatHoursMins(item.standard_daily_mins)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] tabular-nums text-[#8E8E8E]">
+                        {item.standard_daily_mins} min
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-[#8E8E8E]">Weekly schedule</p>
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                        {formatHoursMins(item.standard_weekly_mins)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] tabular-nums text-[#8E8E8E]">
+                        {item.standard_weekly_mins} min
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-[#8E8E8E]">Assigned</p>
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                        {assignedCount} {assignedCount === 1 ? "person" : "people"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#8E8E8E]">Active roster</p>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <p className="text-sm">
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-[#B3B3B3]">
                     {item.is_ot_eligible
                       ? "Overtime eligible"
-                      : "Limit exceptions only"}
+                      : "Standard schedule · limit exceptions only"}
+                    {item.max_daily_mins ? ` · Max ${formatHoursMins(item.max_daily_mins)}/day` : ""}
                   </p>
-                  {item.status === "active" && (
-                    <Button variant="outline" onClick={() => deactivate(item)}>
+                  {item.status === "active" ? (
+                    <Button size="sm" variant="outline" onClick={() => deactivate(item)}>
                       Deactivate
                     </Button>
-                  )}
+                  ) : null}
                 </div>
-              </CardContent>
-            </Card>
-          ))}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <Empty
@@ -7098,76 +8556,98 @@ function Jobs({ data, refresh, notify }) {
           detail="Clear the search or create a job profile."
         />
       )}
+
       {modal && (
-        <Modal title="Create job profile" close={() => setModal(false)}>
-          <form className="space-y-4" onSubmit={submit}>
-            <Field
-              label="Title"
-              value={form.title}
-              required
-              onChange={(v) => setForm({ ...form, title: v })}
-            />
-            <label className="block text-sm font-semibold">
-              Department
-              <select
-                aria-label="Department"
+        <Modal
+          title="Create job profile"
+          closeDisabled={busy}
+          close={() => setModal(false)}
+          maxWidth="max-w-lg"
+        >
+          <form className="space-y-5" onSubmit={submit}>
+            <p className="text-sm leading-relaxed text-[#A3A3A3]">
+              Configure working hour targets, overtime rules, and effective dates for a role.
+            </p>
+            <div className="space-y-5">
+              <Field
+                label="Title"
+                placeholder="e.g. Operations Coordinator"
+                value={form.title}
                 required
-                value={form.department_id}
-                onChange={(e) =>
-                  setForm({ ...form, department_id: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                {departments.map((item) => (
-                  <option key={item.department_id} value={item.department_id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Daily minutes"
-                type="number"
-                min="0"
-                value={form.standard_daily_mins}
-                onChange={(v) => setForm({ ...form, standard_daily_mins: v })}
+                autoFocus
+                onChange={(v) => setForm({ ...form, title: v })}
               />
-              <Field
-                label="Weekly minutes"
-                type="number"
-                min="0"
-                value={form.standard_weekly_mins}
-                onChange={(v) => setForm({ ...form, standard_weekly_mins: v })}
-              />
+              <label className="block text-sm font-semibold text-white">
+                Department
+                <select
+                  aria-label="Department"
+                  required
+                  value={form.department_id}
+                  onChange={(e) =>
+                    setForm({ ...form, department_id: e.target.value })
+                  }
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  {departments.map((item) => (
+                    <option key={item.department_id} value={item.department_id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Daily minutes"
+                  type="number"
+                  min="0"
+                  value={form.standard_daily_mins}
+                  onChange={(v) => setForm({ ...form, standard_daily_mins: v })}
+                />
+                <Field
+                  label="Weekly minutes"
+                  type="number"
+                  min="0"
+                  value={form.standard_weekly_mins}
+                  onChange={(v) => setForm({ ...form, standard_weekly_mins: v })}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Maximum daily minutes"
+                  type="number"
+                  min={form.standard_daily_mins}
+                  placeholder="Optional"
+                  value={form.max_daily_mins}
+                  onChange={(v) => setForm({ ...form, max_daily_mins: v })}
+                />
+                <Field
+                  label="Effective from"
+                  type="date"
+                  value={form.effective_from}
+                  required
+                  onChange={(v) => setForm({ ...form, effective_from: v })}
+                />
+              </div>
+              <label className="inline-flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-[#E5E5E5] transition-colors hover:border-[#454545]">
+                <input
+                  type="checkbox"
+                  checked={form.is_ot_eligible}
+                  onChange={(e) =>
+                    setForm({ ...form, is_ot_eligible: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                />
+                <span>Overtime eligible</span>
+              </label>
             </div>
-            <Field
-              label="Maximum daily minutes"
-              type="number"
-              min={form.standard_daily_mins}
-              value={form.max_daily_mins}
-              onChange={(v) => setForm({ ...form, max_daily_mins: v })}
-            />
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input
-                type="checkbox"
-                checked={form.is_ot_eligible}
-                onChange={(e) =>
-                  setForm({ ...form, is_ot_eligible: e.target.checked })
-                }
-              />
-              Overtime eligible
-            </label>
-            <Field
-              label="Effective from"
-              type="date"
-              value={form.effective_from}
-              required
-              onChange={(v) => setForm({ ...form, effective_from: v })}
-            />
-            <Button className="w-full" disabled={busy}>
-              {busy ? "Creating job…" : "Create job"}
-            </Button>
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
+              <ModalCancelButton disabled={busy} onClick={() => setModal(false)}>
+                Cancel
+              </ModalCancelButton>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Creating job…" : "Create job"}
+              </Button>
+            </div>
           </form>
         </Modal>
       )}
@@ -7175,34 +8655,60 @@ function Jobs({ data, refresh, notify }) {
   );
 }
 
+const OVERRIDE_TABS = [
+  { id: "balance", label: "Adjust balance" },
+  { id: "missed-leave", label: "Missed leave" },
+  { id: "clock-out", label: "Clock out" },
+  { id: "attendance", label: "Add attendance" },
+];
+
 function Overrides({ data, refresh, notify, user, tenant }) {
   const employees = data.employees.filter((item) => item.status === "active");
   const types = data["leave-types"].filter((item) => item.status === "active");
-  const today = localDateForTimeZone(tenant?.timezone || "UTC");
+  const timeZone = tenant?.timezone || "UTC";
+  const today = localDateForTimeZone(timeZone);
+  const [activeTab, setActiveTab] = useState("balance");
+  const [slideReverse, setSlideReverse] = useState(false);
+  const tabRefs = useRef({});
   const [form, setForm] = useState({
     employee_id: "",
     leave_type_id: "",
     amount: "",
-    effective_date: new Date().toISOString().slice(0, 10),
+    effective_date: today,
     reason: "",
   });
   const [timeForm, setTimeForm] = useState({
     employee_id: "",
-    local_date: new Date().toISOString().slice(0, 10),
+    local_date: today,
     clock_in_time: "09:00",
     clock_out_time: "",
     reason: "",
   });
   const [openSessions, setOpenSessions] = useState(null);
   const [clockOutLoadError, setClockOutLoadError] = useState("");
-  const [clockOutForm, setClockOutForm] = useState({ employee_id: "", clock_out_date: "", clock_out_time: "", reason: "" });
+  const [clockOutForm, setClockOutForm] = useState({
+    employee_id: "",
+    clock_out_date: "",
+    clock_out_time: "",
+    reason: "",
+  });
   const [clockOutBusy, setClockOutBusy] = useState(false);
-  useEffect(() => {
+
+  const loadOpenSessions = useCallback(() => {
     // shortcut: The picker loads up to 500 open sessions; paginate if a tenant exceeds that.
-    api.list("attendance-sessions", { status: "open", limit: 500 })
-      .then(setOpenSessions)
+    return api
+      .list("attendance-sessions", { status: "open", limit: 500 })
+      .then((rows) => {
+        setOpenSessions(rows);
+        setClockOutLoadError("");
+      })
       .catch((error) => setClockOutLoadError(error.message));
   }, []);
+
+  useEffect(() => {
+    loadOpenSessions();
+  }, [loadOpenSessions]);
+
   const [leaveForm, setLeaveForm] = useState({
     employee_id: "",
     leave_type_id: "",
@@ -7213,6 +8719,7 @@ function Overrides({ data, refresh, notify, user, tenant }) {
     end_time: "10:00",
     reason: "",
   });
+
   useEffect(() => {
     setForm((value) => ({
       ...value,
@@ -7225,6 +8732,36 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       leave_type_id: value.leave_type_id || types[0]?.leave_type_id || "",
     }));
   }, [employees.length, types.length]);
+
+  const selectTab = (nextTab) => {
+    const prevIdx = OVERRIDE_TABS.findIndex((item) => item.id === activeTab);
+    const nextIdx = OVERRIDE_TABS.findIndex((item) => item.id === nextTab);
+    setSlideReverse(nextIdx < prevIdx);
+    setActiveTab(nextTab);
+  };
+
+  const handleTabKeyDown = (event) => {
+    const currentIdx = Math.max(
+      0,
+      OVERRIDE_TABS.findIndex((item) => item.id === activeTab),
+    );
+    let nextTab = null;
+    if (event.key === "ArrowRight") {
+      nextTab = OVERRIDE_TABS[(currentIdx + 1) % OVERRIDE_TABS.length].id;
+    } else if (event.key === "ArrowLeft") {
+      nextTab =
+        OVERRIDE_TABS[(currentIdx - 1 + OVERRIDE_TABS.length) % OVERRIDE_TABS.length].id;
+    } else if (event.key === "Home") {
+      nextTab = OVERRIDE_TABS[0].id;
+    } else if (event.key === "End") {
+      nextTab = OVERRIDE_TABS[OVERRIDE_TABS.length - 1].id;
+    }
+    if (!nextTab) return;
+    event.preventDefault();
+    selectTab(nextTab);
+    window.setTimeout(() => tabRefs.current[nextTab]?.focus(), 0);
+  };
+
   const balance = data["leave-balances"].find(
     (item) =>
       item.employee_id === form.employee_id &&
@@ -7240,12 +8777,14 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       item.leave_type_id === leaveForm.leave_type_id,
   );
   const leaveMinutes = timeIntervalMinutes(leaveForm.start_time, leaveForm.end_time);
-  const leaveCharge = leaveForm.duration === "custom_hours"
-    ? partialLeaveCharge(leaveMinutes, leaveType?.unit)
-    : chargeableDays(leaveForm.start_date, leaveForm.end_date, data.holidays);
+  const leaveCharge =
+    leaveForm.duration === "custom_hours"
+      ? partialLeaveCharge(leaveMinutes, leaveType?.unit)
+      : chargeableDays(leaveForm.start_date, leaveForm.end_date, data.holidays);
   const leaveAfter = leaveBalance
     ? Number(leaveBalance.remaining) - leaveCharge
     : null;
+
   const submit = async (e) => {
     e.preventDefault();
     if (
@@ -7273,9 +8812,15 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       notify(error.message, "error");
     }
   };
+
   const submitTimeOverride = async (e) => {
     e.preventDefault();
-    if (!window.confirm("Apply this attendance override immediately? Any overlapping session will be voided and preserved in the audit history.")) return;
+    if (
+      !window.confirm(
+        "Apply this attendance override immediately? Any overlapping session will be voided and preserved in the audit history.",
+      )
+    )
+      return;
     try {
       const result = await api.createAttendanceOverride({
         employee_id: timeForm.employee_id || employees[0]?.employee_id,
@@ -7284,25 +8829,58 @@ function Overrides({ data, refresh, notify, user, tenant }) {
         clock_out_time: timeForm.clock_out_time || null,
         reason: timeForm.reason,
       });
-      notify(result.replaced_session_ids?.length ? "Attendance added and overlapping session replaced." : "Attendance added.");
+      notify(
+        result.replaced_session_ids?.length
+          ? "Attendance added and overlapping session replaced."
+          : "Attendance added.",
+      );
       setTimeForm({ ...timeForm, clock_out_time: "", reason: "" });
-      await refresh();
+      await Promise.all([refresh(), loadOpenSessions()]);
     } catch (error) {
       notify(error.message, "error");
     }
   };
-  const selectedOpenSession = openSessions?.find((item) => item.employee_id === (clockOutForm.employee_id || openSessions[0]?.employee_id));
-  const selectedOpenName = employees.find((item) => item.employee_id === selectedOpenSession?.employee_id)?.name || selectedOpenSession?.employee_id;
-  const openSince = selectedOpenSession && new Intl.DateTimeFormat("en-PH", { timeZone: tenant?.timezone || "UTC", dateStyle: "medium", timeStyle: "short" }).format(new Date(selectedOpenSession.clock_in_at));
+
+  const selectedOpenSession = openSessions?.find(
+    (item) =>
+      item.employee_id === (clockOutForm.employee_id || openSessions[0]?.employee_id),
+  );
+  const selectedOpenName =
+    employees.find((item) => item.employee_id === selectedOpenSession?.employee_id)
+      ?.name || selectedOpenSession?.employee_id;
+  const openSince =
+    selectedOpenSession &&
+    new Intl.DateTimeFormat("en-PH", {
+      timeZone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(selectedOpenSession.clock_in_at));
+
   const submitClockOut = async (event) => {
     event.preventDefault();
-    if (!selectedOpenSession || !window.confirm(`Clock out ${selectedOpenName} at ${clockOutForm.clock_out_date} ${clockOutForm.clock_out_time} (${tenant?.timezone || "UTC"})? Their session started ${openSince}.`)) return;
+    if (
+      !selectedOpenSession ||
+      !window.confirm(
+        `Clock out ${selectedOpenName} at ${clockOutForm.clock_out_date} ${clockOutForm.clock_out_time} (${timeZone})? Their session started ${openSince}.`,
+      )
+    )
+      return;
     setClockOutBusy(true);
     try {
-      await api.clockOutEmployee({ ...clockOutForm, employee_id: selectedOpenSession.employee_id });
+      await api.clockOutEmployee({
+        ...clockOutForm,
+        employee_id: selectedOpenSession.employee_id,
+      });
       notify(`${selectedOpenName} clocked out.`);
-      setClockOutForm({ employee_id: "", clock_out_date: "", clock_out_time: "", reason: "" });
-      setOpenSessions((sessions) => sessions.filter((item) => item.session_id !== selectedOpenSession.session_id));
+      setClockOutForm({
+        employee_id: "",
+        clock_out_date: "",
+        clock_out_time: "",
+        reason: "",
+      });
+      setOpenSessions((sessions) =>
+        sessions.filter((item) => item.session_id !== selectedOpenSession.session_id),
+      );
       await refresh();
     } catch (error) {
       notify(error.message, "error");
@@ -7310,16 +8888,29 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       setClockOutBusy(false);
     }
   };
+
   const submitLeaveOverride = async (event) => {
     event.preventDefault();
-    const employeeName = employees.find((item) => item.employee_id === leaveForm.employee_id)?.name || "this employee";
-    if (!window.confirm(`Record ${formatLeaveAmount(leaveCharge)} leave credits for ${employeeName}? This immediately approves the leave and deducts the balance.`)) return;
+    const employeeName =
+      employees.find((item) => item.employee_id === leaveForm.employee_id)?.name ||
+      "this employee";
+    if (
+      !window.confirm(
+        `Record ${formatLeaveAmount(leaveCharge)} leave credits for ${employeeName}? This immediately approves the leave and deducts the balance.`,
+      )
+    )
+      return;
     try {
       await api.createLeaveOverride({
         ...leaveForm,
-        end_date: leaveForm.duration === "custom_hours" ? leaveForm.start_date : leaveForm.end_date,
-        start_time: leaveForm.duration === "custom_hours" ? leaveForm.start_time : null,
-        end_time: leaveForm.duration === "custom_hours" ? leaveForm.end_time : null,
+        end_date:
+          leaveForm.duration === "custom_hours"
+            ? leaveForm.start_date
+            : leaveForm.end_date,
+        start_time:
+          leaveForm.duration === "custom_hours" ? leaveForm.start_time : null,
+        end_time:
+          leaveForm.duration === "custom_hours" ? leaveForm.end_time : null,
       });
       notify("Leave recorded and balance deducted.");
       setLeaveForm((value) => ({ ...value, reason: "" }));
@@ -7328,144 +8919,522 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       notify(error.message, "error");
     }
   };
+
+  const selectClass =
+    "glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+  const openSessionCount = openSessions ? openSessions.length : null;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Header
         title="Override controls"
-        detail="Append-only leave adjustments with a required reason and balance preview."
+        detail="Append-only leave adjustments, retroactive leave entries, session clock-outs, and attendance overrides."
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>Adjust leave balance</CardTitle>
-          <CardDescription>Add or remove balance credits without creating a dated leave record.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <form onSubmit={submit} className="grid gap-4 lg:grid-cols-2">
-            <label className="text-sm font-semibold">
-              Employee
-              <select
-                aria-label="Override employee"
-                value={form.employee_id}
-                onChange={(e) =>
-                  setForm({ ...form, employee_id: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                {employees.map((item) => (
-                  <option key={item.employee_id} value={item.employee_id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-semibold">
-              Leave type
-              <select
-                aria-label="Override leave type"
-                value={form.leave_type_id}
-                onChange={(e) =>
-                  setForm({ ...form, leave_type_id: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                {types.map((item) => (
-                  <option key={item.leave_type_id} value={item.leave_type_id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Field
-              label="Signed amount"
-              type="number"
-              step="0.25"
-              required
-              value={form.amount}
-              onChange={(v) => setForm({ ...form, amount: v })}
-            />
-            <Field
-              label="Effective date"
-              type="date"
-              required
-              value={form.effective_date}
-              onChange={(v) => setForm({ ...form, effective_date: v })}
-            />
-            <div className="lg:col-span-2">
-              <Field
-                label="Required reason"
-                required
-                value={form.reason}
-                onChange={(v) => setForm({ ...form, reason: v })}
-              />
-            </div>
-            <div className="rounded-lg bg-muted p-4 text-sm">
-              <b>Balance preview</b>
-              <p className="mt-1">
-                {balance
-                  ? `${formatLeaveAmount(balance.remaining)} → ${formatLeaveAmount(after)} ${balance.unit}`
-                  : "No matching balance exists"}
-              </p>
-            </div>
-            <Button disabled={!balance || !Number(form.amount)}>
-              Confirm adjustment
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Record missed leave</CardTitle>
-          <CardDescription>Immediately create approved leave for an employee who forgot to submit a request, deduct the balance, and add it to leave calendars.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <form onSubmit={submitLeaveOverride} className="grid gap-4 lg:grid-cols-2">
-            <label className="text-sm font-semibold">Employee<select aria-label="Leave deduction employee" required value={leaveForm.employee_id} onChange={(event) => setLeaveForm({ ...leaveForm, employee_id: event.target.value })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{employees.map((item) => <option key={item.employee_id} value={item.employee_id}>{item.name}</option>)}</select></label>
-            <label className="text-sm font-semibold">Leave type<select aria-label="Leave deduction type" required value={leaveForm.leave_type_id} onChange={(event) => setLeaveForm({ ...leaveForm, leave_type_id: event.target.value })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{types.map((item) => <option key={item.leave_type_id} value={item.leave_type_id}>{item.name}</option>)}</select></label>
-            {leaveForm.duration === "full_day" ? <><Field label="From date" type="date" required value={leaveForm.start_date} onChange={(value) => setLeaveForm({ ...leaveForm, start_date: value })} /><Field label="To date" type="date" required min={leaveForm.start_date} value={leaveForm.end_date} onChange={(value) => setLeaveForm({ ...leaveForm, end_date: value })} /></> : <Field label="Date" type="date" required value={leaveForm.start_date} onChange={(value) => setLeaveForm({ ...leaveForm, start_date: value, end_date: value })} />}
-            <label className="text-sm font-semibold">Duration<select aria-label="Leave deduction duration" value={leaveForm.duration} onChange={(event) => setLeaveForm({ ...leaveForm, duration: event.target.value, ...(event.target.value === "custom_hours" ? { end_date: leaveForm.start_date } : {}) })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3"><option value="full_day">Full working day(s)</option><option value="custom_hours">Specific hours</option></select></label>
-            {leaveForm.duration === "custom_hours" ? <div className="grid grid-cols-2 gap-3"><Field label="Start time" type="time" required value={leaveForm.start_time} onChange={(value) => setLeaveForm({ ...leaveForm, start_time: value })} /><Field label="End time" type="time" required value={leaveForm.end_time} onChange={(value) => setLeaveForm({ ...leaveForm, end_time: value })} /></div> : <div />}
-            <div className="lg:col-span-2"><Field label="Required reason" required value={leaveForm.reason} onChange={(value) => setLeaveForm({ ...leaveForm, reason: value })} /></div>
-            <div className="rounded-lg bg-muted p-4 text-sm">
-              <b>Deduction preview</b>
-              <p className="mt-1">{leaveBalance ? `${formatLeaveAmount(leaveBalance.remaining)} → ${formatLeaveAmount(leaveAfter)} ${leaveBalance.unit}` : "No matching balance exists"}</p>
-              {leaveForm.duration === "custom_hours" && leaveType?.unit !== "hours" ? <p className="mt-1 text-muted-foreground">Hourly rate: 0.11 credits per hour</p> : null}
-            </div>
-            <Button disabled={!leaveBalance || leaveCharge <= 0 || !leaveForm.reason.trim()}>Record and deduct leave</Button>
-          </form>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Clock out employee</CardTitle>
-          <CardDescription>Close an open session at the recorded local date and time. The original clock-in stays in the audit history.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          {clockOutLoadError ? <p role="alert" className="text-sm text-red-700">Could not load open sessions: {clockOutLoadError}</p> : openSessions === null ? <p className="text-sm text-muted-foreground">Loading open sessions…</p> : openSessions.length ? <form onSubmit={submitClockOut} className="grid gap-4 lg:grid-cols-2">
-            <label className="text-sm font-semibold">Employee<select aria-label="Employee to clock out" required value={clockOutForm.employee_id || openSessions[0].employee_id} onChange={(event) => setClockOutForm({ ...clockOutForm, employee_id: event.target.value })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{openSessions.map((session) => <option key={session.session_id} value={session.employee_id}>{employees.find((item) => item.employee_id === session.employee_id)?.name || session.employee_id}</option>)}</select></label>
-            <p className="self-end text-sm text-muted-foreground">Clocked in {openSince} ({tenant?.timezone || "UTC"})</p>
-            <Field label="Clock-out date" type="date" required value={clockOutForm.clock_out_date} onChange={(value) => setClockOutForm({ ...clockOutForm, clock_out_date: value })} />
-            <Field label="Clock-out time" type="time" required value={clockOutForm.clock_out_time} onChange={(value) => setClockOutForm({ ...clockOutForm, clock_out_time: value })} />
-            <div className="lg:col-span-2"><Field label="Required reason" required value={clockOutForm.reason} onChange={(value) => setClockOutForm({ ...clockOutForm, reason: value })} /></div>
-            <Button className="lg:col-span-2" disabled={clockOutBusy}>{clockOutBusy ? "Clocking out…" : "Clock out employee"}</Button>
-          </form> : <p className="text-sm text-muted-foreground">No employees are currently clocked in.</p>}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Add employee time</CardTitle>
-          <CardDescription>Immediately record or replace attendance for an employee. Existing overlapping sessions are voided, never deleted.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
-          <form onSubmit={submitTimeOverride} className="grid gap-4 lg:grid-cols-2">
-            <label className="text-sm font-semibold">Employee<select aria-label="Attendance override employee" required value={timeForm.employee_id || employees[0]?.employee_id || ""} onChange={(e) => setTimeForm({ ...timeForm, employee_id: e.target.value })} className="mt-2 h-11 w-full rounded-lg border bg-white px-3">{employees.map((item) => <option key={item.employee_id} value={item.employee_id}>{item.name}</option>)}</select></label>
-            <Field label="Date" type="date" required value={timeForm.local_date} onChange={(value) => setTimeForm({ ...timeForm, local_date: value })} />
-            <Field label="Clock in" type="time" required value={timeForm.clock_in_time} onChange={(value) => setTimeForm({ ...timeForm, clock_in_time: value })} />
-            <Field label="Clock out" type="time" required value={timeForm.clock_out_time} onChange={(value) => setTimeForm({ ...timeForm, clock_out_time: value })} />
-            <div className="lg:col-span-2"><Field label="Required reason" required value={timeForm.reason} onChange={(value) => setTimeForm({ ...timeForm, reason: value })} /></div>
-            <Button className="lg:col-span-2">Apply attendance override</Button>
-          </form>
-        </CardContent>
-      </Card>
+      <p className="text-xs text-[#9E9E9E] tabular-nums">
+        {formatCount(employees.length, "active employee", "active employees")} ·{" "}
+        {formatCount(types.length, "leave type", "leave types")} ·{" "}
+        {openSessionCount === null
+          ? "Checking open sessions…"
+          : formatCount(openSessionCount, "open session", "open sessions")}
+      </p>
+
+      <div
+        role="tablist"
+        aria-label="Override sections"
+        onKeyDown={handleTabKeyDown}
+        className="tab-underline-list flex items-center gap-6 overflow-x-auto whitespace-nowrap border-b border-[#262626]"
+      >
+        {OVERRIDE_TABS.map((item) => {
+          const selected = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                tabRefs.current[item.id] = node;
+              }}
+              id={`override-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectTab(item.id)}
+              className={`tab-underline-item relative shrink-0 pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                selected ? "text-white" : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              <span>{item.label}</span>
+              {item.id === "clock-out" && openSessionCount !== null ? (
+                <span className="ml-1.5 text-xs font-medium text-[#8C8C8C] tabular-nums">
+                  ({openSessionCount})
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="tabpanel"
+        aria-labelledby={`override-tab-${activeTab}`}
+        className="pt-1"
+      >
+        <AnimatedContent
+          key={activeTab}
+          direction="horizontal"
+          distance={16}
+          reverse={slideReverse}
+          duration={0.24}
+          ease="power3.out"
+          initialOpacity={0}
+          scrollTrigger={false}
+        >
+          {activeTab === "balance" ? (
+            <section className="space-y-6" aria-labelledby="override-balance-heading">
+              <div className="space-y-1">
+                <h2 id="override-balance-heading" className="text-lg font-semibold text-white">
+                  Adjust leave balance
+                </h2>
+                <p className="text-sm text-[#A3A3A3]">
+                  Add or subtract balance credits directly on the ledger without creating a dated leave record.
+                </p>
+              </div>
+              <form onSubmit={submit} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-white">
+                    Employee
+                    <select
+                      aria-label="Override employee"
+                      value={form.employee_id}
+                      onChange={(e) => setForm({ ...form, employee_id: e.target.value })}
+                      className={selectClass}
+                    >
+                      {employees.map((item) => (
+                        <option key={item.employee_id} value={item.employee_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold text-white">
+                    Leave type
+                    <select
+                      aria-label="Override leave type"
+                      value={form.leave_type_id}
+                      onChange={(e) => setForm({ ...form, leave_type_id: e.target.value })}
+                      className={selectClass}
+                    >
+                      {types.map((item) => (
+                        <option key={item.leave_type_id} value={item.leave_type_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Signed amount"
+                    type="number"
+                    step="0.25"
+                    placeholder="e.g. 2.00 or -1.00"
+                    required
+                    value={form.amount}
+                    onChange={(v) => setForm({ ...form, amount: v })}
+                  />
+                  <Field
+                    label="Effective date"
+                    type="date"
+                    required
+                    value={form.effective_date}
+                    onChange={(v) => setForm({ ...form, effective_date: v })}
+                  />
+                </div>
+                <Field
+                  label="Required reason"
+                  placeholder="Provide the audit reason for this adjustment"
+                  required
+                  value={form.reason}
+                  onChange={(v) => setForm({ ...form, reason: v })}
+                />
+                <div className="flex flex-col gap-4 border-t border-[#262626] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5 text-sm">
+                    <p className="text-xs font-medium text-[#8C8C8C]">Balance preview</p>
+                    <p className="font-semibold text-white tabular-nums">
+                      {balance
+                        ? `${formatLeaveAmount(balance.remaining)} → ${formatLeaveAmount(after)} ${balance.unit}`
+                        : "No matching balance exists"}
+                    </p>
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={!balance || !Number(form.amount)}
+                    className="sm:shrink-0"
+                  >
+                    Confirm adjustment
+                  </Button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+
+          {activeTab === "missed-leave" ? (
+            <section className="space-y-6" aria-labelledby="override-missed-leave-heading">
+              <div className="space-y-1">
+                <h2 id="override-missed-leave-heading" className="text-lg font-semibold text-white">
+                  Record missed leave
+                </h2>
+                <p className="text-sm text-[#A3A3A3]">
+                  Immediately record approved leave for an employee who did not file a request, deduct their balance, and sync leave calendars.
+                </p>
+              </div>
+              <form onSubmit={submitLeaveOverride} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-white">
+                    Employee
+                    <select
+                      aria-label="Leave deduction employee"
+                      required
+                      value={leaveForm.employee_id}
+                      onChange={(event) =>
+                        setLeaveForm({ ...leaveForm, employee_id: event.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      {employees.map((item) => (
+                        <option key={item.employee_id} value={item.employee_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold text-white">
+                    Leave type
+                    <select
+                      aria-label="Leave deduction type"
+                      required
+                      value={leaveForm.leave_type_id}
+                      onChange={(event) =>
+                        setLeaveForm({ ...leaveForm, leave_type_id: event.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      {types.map((item) => (
+                        <option key={item.leave_type_id} value={item.leave_type_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {leaveForm.duration === "full_day" ? (
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <label className="block text-sm font-semibold text-white">
+                      Duration
+                      <select
+                        aria-label="Leave deduction duration"
+                        value={leaveForm.duration}
+                        onChange={(event) =>
+                          setLeaveForm({
+                            ...leaveForm,
+                            duration: event.target.value,
+                            ...(event.target.value === "custom_hours"
+                              ? { end_date: leaveForm.start_date }
+                              : {}),
+                          })
+                        }
+                        className={selectClass}
+                      >
+                        <option value="full_day">Full working day(s)</option>
+                        <option value="custom_hours">Specific hours</option>
+                      </select>
+                    </label>
+                    <Field
+                      label="From date"
+                      type="date"
+                      required
+                      value={leaveForm.start_date}
+                      onChange={(value) =>
+                        setLeaveForm({ ...leaveForm, start_date: value })
+                      }
+                    />
+                    <Field
+                      label="To date"
+                      type="date"
+                      required
+                      min={leaveForm.start_date}
+                      value={leaveForm.end_date}
+                      onChange={(value) =>
+                        setLeaveForm({ ...leaveForm, end_date: value })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="block text-sm font-semibold text-white">
+                      Duration
+                      <select
+                        aria-label="Leave deduction duration"
+                        value={leaveForm.duration}
+                        onChange={(event) =>
+                          setLeaveForm({
+                            ...leaveForm,
+                            duration: event.target.value,
+                            ...(event.target.value === "custom_hours"
+                              ? { end_date: leaveForm.start_date }
+                              : {}),
+                          })
+                        }
+                        className={selectClass}
+                      >
+                        <option value="full_day">Full working day(s)</option>
+                        <option value="custom_hours">Specific hours</option>
+                      </select>
+                    </label>
+                    <Field
+                      label="Date"
+                      type="date"
+                      required
+                      value={leaveForm.start_date}
+                      onChange={(value) =>
+                        setLeaveForm({ ...leaveForm, start_date: value, end_date: value })
+                      }
+                    />
+                    <Field
+                      label="Start time"
+                      type="time"
+                      required
+                      value={leaveForm.start_time}
+                      onChange={(value) =>
+                        setLeaveForm({ ...leaveForm, start_time: value })
+                      }
+                    />
+                    <Field
+                      label="End time"
+                      type="time"
+                      required
+                      value={leaveForm.end_time}
+                      onChange={(value) =>
+                        setLeaveForm({ ...leaveForm, end_time: value })
+                      }
+                    />
+                  </div>
+                )}
+                <Field
+                  label="Required reason"
+                  placeholder="Provide the reason for recording this missed leave"
+                  required
+                  value={leaveForm.reason}
+                  onChange={(value) => setLeaveForm({ ...leaveForm, reason: value })}
+                />
+                <div className="flex flex-col gap-4 border-t border-[#262626] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5 text-sm">
+                    <p className="text-xs font-medium text-[#8C8C8C]">Deduction preview</p>
+                    <p className="font-semibold text-white tabular-nums">
+                      {leaveBalance
+                        ? `${formatLeaveAmount(leaveBalance.remaining)} → ${formatLeaveAmount(leaveAfter)} ${leaveBalance.unit}`
+                        : "No matching balance exists"}
+                    </p>
+                    {leaveForm.duration === "custom_hours" && leaveType?.unit !== "hours" ? (
+                      <p className="text-xs text-[#A3A3A3]">
+                        Hourly rate: 0.11 credits per hour
+                      </p>
+                    ) : null}
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={
+                      !leaveBalance || leaveCharge <= 0 || !leaveForm.reason.trim()
+                    }
+                    className="sm:shrink-0"
+                  >
+                    Record and deduct leave
+                  </Button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+
+          {activeTab === "clock-out" ? (
+            <section className="space-y-6" aria-labelledby="override-clock-out-heading">
+              <div className="space-y-1">
+                <h2 id="override-clock-out-heading" className="text-lg font-semibold text-white">
+                  Clock out employee
+                </h2>
+                <p className="text-sm text-[#A3A3A3]">
+                  Close an open session at the recorded local date and time. The original clock-in stays in the audit history.
+                </p>
+              </div>
+              {clockOutLoadError ? (
+                <p
+                  role="alert"
+                  className="rounded-[8px] border border-[#5C2323] bg-[#1A1010] px-4 py-3 text-sm text-[#FCA5A5]"
+                >
+                  Could not load open sessions: {clockOutLoadError}
+                </p>
+              ) : openSessions === null ? (
+                <p className="text-sm text-[#A3A3A3]">Loading open sessions…</p>
+              ) : openSessions.length ? (
+                <form onSubmit={submitClockOut} className="space-y-5">
+                  <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+                    <label className="block text-sm font-semibold text-white">
+                      Employee
+                      <select
+                        aria-label="Employee to clock out"
+                        required
+                        value={clockOutForm.employee_id || openSessions[0].employee_id}
+                        onChange={(event) =>
+                          setClockOutForm({
+                            ...clockOutForm,
+                            employee_id: event.target.value,
+                          })
+                        }
+                        className={selectClass}
+                      >
+                        {openSessions.map((session) => (
+                          <option key={session.session_id} value={session.employee_id}>
+                            {employees.find(
+                              (item) => item.employee_id === session.employee_id,
+                            )?.name || session.employee_id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <span className="block text-sm font-semibold text-[#D4D4D4]">
+                        Active session started
+                      </span>
+                      <p className="mt-2 flex h-10 items-center rounded-[8px] border border-[#262626] bg-[#121212] px-3 text-sm font-medium text-[#E5E5E5] tabular-nums">
+                        {openSince} ({timeZone})
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label="Clock-out date"
+                      type="date"
+                      required
+                      value={clockOutForm.clock_out_date}
+                      onChange={(value) =>
+                        setClockOutForm({ ...clockOutForm, clock_out_date: value })
+                      }
+                    />
+                    <Field
+                      label="Clock-out time"
+                      type="time"
+                      required
+                      value={clockOutForm.clock_out_time}
+                      onChange={(value) =>
+                        setClockOutForm({ ...clockOutForm, clock_out_time: value })
+                      }
+                    />
+                  </div>
+                  <Field
+                    label="Required reason"
+                    placeholder="Provide the reason for closing this session"
+                    required
+                    value={clockOutForm.reason}
+                    onChange={(value) =>
+                      setClockOutForm({ ...clockOutForm, reason: value })
+                    }
+                  />
+                  <div className="flex flex-col gap-4 border-t border-[#262626] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-[#9E9E9E]">
+                      Uses tenant timezone ({timeZone}) and retains the original clock-in in audit logs.
+                    </p>
+                    <Button type="submit" disabled={clockOutBusy} className="sm:shrink-0">
+                      {clockOutBusy ? "Clocking out…" : "Clock out employee"}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <Empty
+                  title="No active clock-ins"
+                  detail="No employees are currently clocked in."
+                />
+              )}
+            </section>
+          ) : null}
+
+          {activeTab === "attendance" ? (
+            <section className="space-y-6" aria-labelledby="override-attendance-heading">
+              <div className="space-y-1">
+                <h2 id="override-attendance-heading" className="text-lg font-semibold text-white">
+                  Add employee time
+                </h2>
+                <p className="text-sm text-[#A3A3A3]">
+                  Immediately record or replace attendance for an employee. Existing overlapping sessions are voided, never deleted.
+                </p>
+              </div>
+              <form onSubmit={submitTimeOverride} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-white">
+                    Employee
+                    <select
+                      aria-label="Attendance override employee"
+                      required
+                      value={timeForm.employee_id || employees[0]?.employee_id || ""}
+                      onChange={(e) =>
+                        setTimeForm({ ...timeForm, employee_id: e.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      {employees.map((item) => (
+                        <option key={item.employee_id} value={item.employee_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Field
+                    label="Date"
+                    type="date"
+                    required
+                    value={timeForm.local_date}
+                    onChange={(value) =>
+                      setTimeForm({ ...timeForm, local_date: value })
+                    }
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Clock in"
+                    type="time"
+                    required
+                    value={timeForm.clock_in_time}
+                    onChange={(value) =>
+                      setTimeForm({ ...timeForm, clock_in_time: value })
+                    }
+                  />
+                  <Field
+                    label="Clock out"
+                    type="time"
+                    required
+                    value={timeForm.clock_out_time}
+                    onChange={(value) =>
+                      setTimeForm({ ...timeForm, clock_out_time: value })
+                    }
+                  />
+                </div>
+                <Field
+                  label="Required reason"
+                  placeholder="Provide the reason for this attendance override"
+                  required
+                  value={timeForm.reason}
+                  onChange={(value) => setTimeForm({ ...timeForm, reason: value })}
+                />
+                <div className="flex flex-col gap-4 border-t border-[#262626] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-[#9E9E9E]">
+                    Overlapping sessions on this date are voided and preserved in audit history.
+                  </p>
+                  <Button type="submit" className="sm:shrink-0">
+                    Apply attendance override
+                  </Button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+        </AnimatedContent>
+      </div>
     </div>
   );
 }
@@ -7499,6 +9468,31 @@ function LegacyOrganizationReports({ data, tenant }) {
   return <div className="space-y-5"><Header title="Organization reports" detail="Tenant-wide reporting for HR and payroll preparation. Exports include every matching row." action={<Button onClick={download} disabled={loading}>Export filtered CSV</Button>} /><div className="flex flex-wrap gap-2">{[["payroll-timesheet", "Payroll timesheet"], ["organization-absenteeism", "Absenteeism"], ["overtime-by-department", "Overtime by department"], ["leave-balance-liability", "Leave liability"]].map(([value, label]) => <Button key={value} variant={preset === value ? "secondary" : "outline"} onClick={() => { setPreset(value); setPage(1); }}>{label}</Button>)}</div><FilterToolbar query={query} onQuery={(value) => { setQuery(value); setPage(1); }} filters={[{ label: "Status", value: status, onChange: (value) => { setStatus(value); setPage(1); }, options: [{ value: "all", label: "All employee statuses" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] }, { label: "Department", value: department, onChange: (value) => { setDepartment(value); setPage(1); }, options: [{ value: "all", label: "All departments" }, ...(tenant?.departments || []).map((item) => ({ value: item.department_id, label: item.name }))] }]} onClear={() => { setQuery(""); setStatus("all"); setDepartment("all"); setFrom(`${today.slice(0, 8)}01`); setTo(today); setPage(1); }}><div className="flex gap-2"><label className="text-sm font-semibold">From<input aria-label="Report from" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label><label className="text-sm font-semibold">To<input aria-label="Report to" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label></div></FilterToolbar>{loading ? <Loading /> : error ? <ErrorState message={error} retry={load} /> : <><Card><CardContent className="space-y-2 pt-6"><p className="font-semibold">{report?.title}</p><p className="text-sm text-muted-foreground">{report?.basis}</p><p className="text-xs text-muted-foreground">{report?.total || 0} matching rows · generated {dateTime(report?.generated_at)} · {report?.tenant?.timezone}</p></CardContent></Card>{report?.items?.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b">{columns.map(([, label]) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{report.items.map((row, index) => <tr className="border-b last:border-0" key={`${row.employee_id || row.department_id}-${index}`}>{columns.map(([key]) => <td className="p-4" key={key}>{key.includes("mins") ? `${row[key] || 0} min` : key.includes("days") || key.includes("units") || key === "remaining" || key === "estimated_value" ? row[key] ?? 0 : row[key] || "—"}</td>)}</tr>)}</tbody></table><Pagination page={report.page} pageCount={report.page_count} pageSize={report.page_size} total={report.total} onPage={setPage} onPageSize={(value) => { setPageSize(value); setPage(1); }} /></CardContent></Card> : <Empty title="No report rows" detail="Adjust the date range or filters." />}</>}</div>;
 }
 
+const REPORT_TABS = [
+  { id: "payroll-timesheet", label: "Payroll timesheet" },
+  { id: "organization-absenteeism", label: "Absenteeism" },
+  { id: "overtime-by-department", label: "Overtime by department" },
+  { id: "leave-taken", label: "Leave taken" },
+  { id: "leave-balance-liability", label: "Leave liability" },
+];
+
+const NUMERIC_REPORT_KEYS = new Set([
+  "worked_mins",
+  "overtime_mins",
+  "approved_overtime_mins",
+  "limit_exception_mins",
+  "paid_leave_units",
+  "unpaid_leave_units",
+  "absent_days",
+  "leave_days",
+  "incomplete_days",
+  "recorded_days",
+  "employee_count",
+  "chargeable_amount",
+  "remaining",
+  "estimated_value",
+]);
+
 function OrganizationReports({ data, tenant }) {
   const today = localDateForTimeZone(tenant?.timezone || "UTC");
   const defaults = {
@@ -7523,48 +9517,82 @@ function OrganizationReports({ data, tenant }) {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [slideReverse, setSlideReverse] = useState(false);
+  const tabRefs = useRef({});
+  const reportCacheRef = useRef(new Map());
+  const requestSeqRef = useRef(0);
   const selectedMonth = /^\d{4}-\d{2}$/.test(month || "") ? month : today.slice(0, 7);
+
   const load = useCallback(async () => {
-    setLoading(true);
+    const reqId = ++requestSeqRef.current;
+    const reportFrom = preset === "payroll-timesheet" ? `${selectedMonth}-01` : from;
+    const reportTo =
+      preset === "payroll-timesheet"
+        ? new Date(Date.UTC(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0))
+            .toISOString()
+            .slice(0, 10)
+        : to;
+    const params = {
+      q: query,
+      status: status === "all" ? "" : status,
+      department_id: department === "all" ? "" : department,
+      manager_id: manager === "all" ? "" : manager,
+      job_id: job === "all" ? "" : job,
+      location_id: location === "all" ? "" : location,
+      leave_type_id: leaveType === "all" ? "" : leaveType,
+      from: reportFrom,
+      to: reportTo,
+      page,
+      page_size: pageSize,
+    };
+    const cacheKey = `${preset}:${JSON.stringify(params)}`;
+    const cached = reportCacheRef.current.get(cacheKey);
+    if (cached) {
+      setReport(cached);
+    }
+    setLoading(!cached);
     setError("");
     try {
-      const reportFrom = preset === "payroll-timesheet" ? `${selectedMonth}-01` : from;
-      const reportTo = preset === "payroll-timesheet" ? new Date(Date.UTC(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0)).toISOString().slice(0, 10) : to;
-      setReport(await api.report(preset, {
-        q: query,
-        status: status === "all" ? "" : status,
-        department_id: department === "all" ? "" : department,
-        manager_id: manager === "all" ? "" : manager,
-        job_id: job === "all" ? "" : job,
-        location_id: location === "all" ? "" : location,
-        leave_type_id: leaveType === "all" ? "" : leaveType,
-        from: reportFrom,
-        to: reportTo,
-        page,
-        page_size: pageSize,
-      }));
+      const fresh = await api.report(preset, params);
+      if (requestSeqRef.current !== reqId) return;
+      reportCacheRef.current.set(cacheKey, fresh);
+      setReport(fresh);
     } catch (failure) {
+      if (requestSeqRef.current !== reqId) return;
       setError(failure.message);
     } finally {
-      setLoading(false);
+      if (requestSeqRef.current === reqId) setLoading(false);
     }
   }, [preset, query, status, department, manager, job, location, leaveType, selectedMonth, from, to, page, pageSize]);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
   const download = async () => {
     try {
       const reportFrom = preset === "payroll-timesheet" ? `${selectedMonth}-01` : from;
-      const reportTo = preset === "payroll-timesheet" ? new Date(Date.UTC(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0)).toISOString().slice(0, 10) : to;
+      const reportTo =
+        preset === "payroll-timesheet"
+          ? new Date(Date.UTC(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)), 0))
+              .toISOString()
+              .slice(0, 10)
+          : to;
       const extension = preset === "payroll-timesheet" ? "xls" : "csv";
-      const result = await api.downloadCsv(`/reports/${preset}.${extension}?${new URLSearchParams({
-        q: query,
-        status: status === "all" ? "" : status,
-        department_id: department === "all" ? "" : department,
-        manager_id: manager === "all" ? "" : manager,
-        job_id: job === "all" ? "" : job,
-        location_id: location === "all" ? "" : location,
-        leave_type_id: leaveType === "all" ? "" : leaveType,
-        ...(preset === "payroll-timesheet" ? { month: selectedMonth } : { from: reportFrom, to: reportTo }),
-      })}`);
+      const result = await api.downloadCsv(
+        `/reports/${preset}.${extension}?${new URLSearchParams({
+          q: query,
+          status: status === "all" ? "" : status,
+          department_id: department === "all" ? "" : department,
+          manager_id: manager === "all" ? "" : manager,
+          job_id: job === "all" ? "" : job,
+          location_id: location === "all" ? "" : location,
+          leave_type_id: leaveType === "all" ? "" : leaveType,
+          ...(preset === "payroll-timesheet"
+            ? { month: selectedMonth }
+            : { from: reportFrom, to: reportTo }),
+        })}`,
+      );
       const link = document.createElement("a");
       link.href = URL.createObjectURL(result.blob);
       link.download = result.filename;
@@ -7574,57 +9602,447 @@ function OrganizationReports({ data, tenant }) {
       setError(failure.message);
     }
   };
-  const columns = preset === "payroll-timesheet"
-     ? [["name", "Employee"], ["department_name", "Department"], ["manager_name", "Manager"], ["worked_mins", "Worked minutes"], ["overtime_mins", "Attendance OT"], ["approved_overtime_mins", "Approved OT"], ["paid_leave_units", "Paid leave"], ["unpaid_leave_units", "Unpaid leave"]]
-    : preset === "organization-absenteeism"
-      ? [["name", "Employee"], ["department_name", "Department"], ["absent_days", "Absent"], ["leave_days", "Approved leave"], ["incomplete_days", "Incomplete"], ["recorded_days", "Recorded days"]]
-       : preset === "overtime-by-department"
-         ? [["department_name", "Department"], ["employee_count", "Employees"], ["overtime_mins", "Attendance OT"], ["approved_overtime_mins", "Approved OT"], ["limit_exception_mins", "Limit exceptions"]]
-         : preset === "leave-taken"
-           ? [["name", "Employee"], ["company_name", "Company Name"], ["leave_type_name", "Leave type"], ["payment_type", "Pay"], ["start_date", "From"], ["end_date", "To"], ["duration", "Duration"], ["chargeable_amount", "Charged"], ["unit", "Unit"], ["approved_by", "Approved by"], ["reason", "Reason"]]
-           : [["name", "Employee"], ["department_name", "Department"], ["leave_type_name", "Leave type"], ["remaining", "Balance"], ["unit", "Unit"], ["as_of", "As of"], ["estimated_value", "Estimated value"]];
-  columns.unshift(["employee_number", preset === "overtime-by-department" ? "Employee numbers" : "Employee number"]);
+
+  const selectPreset = (nextPreset) => {
+    const prevIdx = REPORT_TABS.findIndex((item) => item.id === preset);
+    const nextIdx = REPORT_TABS.findIndex((item) => item.id === nextPreset);
+    setSlideReverse(nextIdx < prevIdx);
+    setView({ preset: nextPreset, page: "1" });
+  };
+
+  const handleTabKeyDown = (event) => {
+    const currentIdx = Math.max(
+      0,
+      REPORT_TABS.findIndex((item) => item.id === preset),
+    );
+    let nextPreset = null;
+    if (event.key === "ArrowRight") {
+      nextPreset = REPORT_TABS[(currentIdx + 1) % REPORT_TABS.length].id;
+    } else if (event.key === "ArrowLeft") {
+      nextPreset =
+        REPORT_TABS[(currentIdx - 1 + REPORT_TABS.length) % REPORT_TABS.length].id;
+    } else if (event.key === "Home") {
+      nextPreset = REPORT_TABS[0].id;
+    } else if (event.key === "End") {
+      nextPreset = REPORT_TABS[REPORT_TABS.length - 1].id;
+    }
+    if (!nextPreset) return;
+    event.preventDefault();
+    selectPreset(nextPreset);
+    window.setTimeout(() => tabRefs.current[nextPreset]?.focus(), 0);
+  };
+
+  const activeReportPreset = report?.preset || preset;
+  const columns =
+    activeReportPreset === "payroll-timesheet"
+      ? [
+          ["name", "Employee"],
+          ["department_name", "Department"],
+          ["manager_name", "Manager"],
+          ["worked_mins", "Worked minutes"],
+          ["overtime_mins", "Attendance OT"],
+          ["approved_overtime_mins", "Approved OT"],
+          ["paid_leave_units", "Paid leave"],
+          ["unpaid_leave_units", "Unpaid leave"],
+        ]
+      : activeReportPreset === "organization-absenteeism"
+        ? [
+            ["name", "Employee"],
+            ["department_name", "Department"],
+            ["absent_days", "Absent"],
+            ["leave_days", "Approved leave"],
+            ["incomplete_days", "Incomplete"],
+            ["recorded_days", "Recorded days"],
+          ]
+        : activeReportPreset === "overtime-by-department"
+          ? [
+              ["department_name", "Department"],
+              ["employee_count", "Employees"],
+              ["overtime_mins", "Attendance OT"],
+              ["approved_overtime_mins", "Approved OT"],
+              ["limit_exception_mins", "Limit exceptions"],
+            ]
+          : activeReportPreset === "leave-taken"
+            ? [
+                ["name", "Employee"],
+                ["company_name", "Company Name"],
+                ["leave_type_name", "Leave type"],
+                ["payment_type", "Pay"],
+                ["start_date", "From"],
+                ["end_date", "To"],
+                ["duration", "Duration"],
+                ["chargeable_amount", "Charged"],
+                ["unit", "Unit"],
+                ["approved_by", "Approved by"],
+                ["reason", "Reason"],
+              ]
+            : [
+                ["name", "Employee"],
+                ["department_name", "Department"],
+                ["leave_type_name", "Leave type"],
+                ["remaining", "Balance"],
+                ["unit", "Unit"],
+                ["as_of", "As of"],
+                ["estimated_value", "Estimated value"],
+              ];
+  columns.unshift([
+    "employee_number",
+    activeReportPreset === "overtime-by-department" ? "Employee numbers" : "Employee number",
+  ]);
+
   const setFilter = (key, value) => setView({ [key]: value, page: "1" });
+  const hasFilters =
+    Boolean(query.trim()) ||
+    status !== "all" ||
+    department !== "all" ||
+    manager !== "all" ||
+    job !== "all" ||
+    location !== "all" ||
+    leaveType !== "all" ||
+    (preset === "payroll-timesheet"
+      ? selectedMonth !== defaults.month
+      : from !== defaults.from || to !== defaults.to);
+
+  const selectClass =
+    "glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+  const dateInputClass =
+    "h-10 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+
+  const formatCellValue = (key, row) => {
+    if (key === "as_of" || key === "start_date" || key === "end_date") {
+      return row[key] ? date(row[key]) : "—";
+    }
+    if (key.includes("mins")) return `${Number(row[key] || 0).toLocaleString()} min`;
+    if (NUMERIC_REPORT_KEYS.has(key)) return row[key] ?? 0;
+    return row[key] || "—";
+  };
+
   return (
-    <div className="space-y-5">
-      <Header title="Organization reports" detail="Tenant-wide reporting for HR and payroll preparation. Exports include every matching row." action={<Button onClick={download} disabled={loading}>{preset === "payroll-timesheet" ? "Export monthly time logs" : "Export all filtered rows"}</Button>} />
-      <div className="flex flex-wrap gap-2">
-        {[["payroll-timesheet", "Payroll timesheet"], ["organization-absenteeism", "Absenteeism"], ["overtime-by-department", "Overtime by department"], ["leave-taken", "Leave taken"], ["leave-balance-liability", "Leave liability"]].map(([value, label]) => <Button key={value} variant={preset === value ? "secondary" : "outline"} onClick={() => setView({ preset: value, page: "1" })}>{label}</Button>)}
-      </div>
-      <AnimatedContent
-        key={preset}
-        distance={10}
-        direction="vertical"
-        duration={0.22}
-        ease="power3.out"
-        initialOpacity={0}
-        scrollTrigger={false}
-        className="space-y-5"
+    <div className="space-y-6">
+      <Header
+        title="Organization reports"
+        detail="Tenant-wide reporting for HR and payroll preparation. Exports include every matching row."
+        action={
+          <Button onClick={download} disabled={loading}>
+            {preset === "payroll-timesheet"
+              ? "Export monthly time logs"
+              : "Export all filtered rows"}
+          </Button>
+        }
+      />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {!report && loading
+          ? "Loading report summary…"
+          : `${formatCount(report?.total || 0, "matching row", "matching rows")} · ${
+              preset === "payroll-timesheet"
+                ? `Month ${selectedMonth}`
+                : `${from} to ${to}`
+            }`}
+      </p>
+
+      <div
+        role="tablist"
+        aria-label="Report presets"
+        onKeyDown={handleTabKeyDown}
+        className="tab-underline-list flex items-center gap-6 overflow-x-auto whitespace-nowrap border-b border-[#262626]"
       >
-        <FilterToolbar
-          viewKey="organization-reports"
-          viewState={view}
-          onApplyState={(next) => setView({ ...defaults, ...next })}
-          query={query}
-          onQuery={(value) => setFilter("query", value)}
-          resultCount={report?.total || 0}
-          filters={[
-            { id: "status", label: "Status", value: status, onChange: (value) => setFilter("status", value), options: [{ value: "all", label: "All employee statuses" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] },
-            { id: "department", label: "Department", value: department, onChange: (value) => setFilter("department", value), options: [{ value: "all", label: "All departments" }, ...(tenant?.departments || []).map((item) => ({ value: item.department_id, label: item.name }))] },
-            { id: "manager", label: "Manager", value: manager, onChange: (value) => setFilter("manager", value), options: [{ value: "all", label: "All managers" }, ...data.employees.filter((item) => item.status === "active").map((item) => ({ value: item.employee_id, label: item.name }))] },
-            { id: "job", label: "Job", value: job, onChange: (value) => setFilter("job", value), options: [{ value: "all", label: "All jobs" }, ...data["job-profiles"].map((item) => ({ value: item.job_id, label: item.title }))] },
-            { id: "location", label: "Location", value: location, onChange: (value) => setFilter("location", value), options: [{ value: "all", label: "All locations" }, ...data.locations.map((item) => ({ value: item.location_id, label: item.name }))] },
-            ...(preset === "leave-taken" ? [{ id: "leaveType", label: "Leave type", value: leaveType, onChange: (value) => setFilter("leaveType", value), options: [{ value: "all", label: "All leave types" }, ...data["leave-types"].filter((item) => item.status === "active").map((item) => ({ value: item.leave_type_id, label: item.name }))] }] : []),
-          ]}
-          onClear={() => resetView()}
-        >
-          {preset === "payroll-timesheet" ? <label className="text-sm font-semibold">Month<input aria-label="Report month" type="month" value={month} onChange={(event) => setFilter("month", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label> : <><label className="text-sm font-semibold">From<input aria-label="Report from" type="date" value={from} onChange={(event) => setFilter("from", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label><label className="text-sm font-semibold">To<input aria-label="Report to" type="date" value={to} onChange={(event) => setFilter("to", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label></>}
-        </FilterToolbar>
-        {loading ? <Loading /> : error ? <ErrorState message={error} retry={load} /> : <>
-          <Card><CardContent className="space-y-2 pt-6"><p className="font-semibold">{report?.title}</p><p className="text-sm text-muted-foreground">{report?.basis}</p><p className="text-xs text-muted-foreground">{report?.total || 0} matching rows · generated {dateTime(report?.generated_at)} · {report?.tenant?.timezone}</p></CardContent></Card>
-          {report?.items?.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b">{columns.map(([, label]) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{report.items.map((row, index) => <tr className="border-b last:border-0" key={`${row.employee_id || row.department_id}-${index}`}>{columns.map(([key]) => <td className="p-4" key={key}>{key === "as_of" ? date(row[key]) : key.includes("mins") ? `${row[key] || 0} min` : key.includes("days") || key.includes("units") || key === "remaining" || key === "estimated_value" ? row[key] ?? 0 : row[key] || "—"}</td>)}</tr>)}</tbody></table><Pagination page={report.page} pageCount={report.page_count} pageSize={report.page_size} total={report.total} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No report rows" detail="Adjust the date range or filters." />}
-        </>}
-      </AnimatedContent>
+        {REPORT_TABS.map((item) => {
+          const selected = preset === item.id;
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                tabRefs.current[item.id] = node;
+              }}
+              id={`report-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectPreset(item.id)}
+              className={`tab-underline-item relative shrink-0 pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                selected ? "text-white" : "text-[#A3A3A3] hover:text-white"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" aria-labelledby={`report-tab-${preset}`} className="space-y-5">
+        <div className="space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full sm:w-96 lg:w-[28rem]">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Search report rows"
+                value={query}
+                onChange={(event) => setFilter("query", event.target.value)}
+                placeholder="Search name, ID, email, code, or keyword…"
+                className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+              {preset === "payroll-timesheet" ? (
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#A3A3A3]">
+                  <span>Month</span>
+                  <input
+                    aria-label="Report month"
+                    type="month"
+                    value={month}
+                    onChange={(event) => setFilter("month", event.target.value)}
+                    className={dateInputClass}
+                  />
+                </label>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#A3A3A3]">
+                    <span>From</span>
+                    <input
+                      aria-label="Report from"
+                      type="date"
+                      value={from}
+                      onChange={(event) => setFilter("from", event.target.value)}
+                      className={dateInputClass}
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#A3A3A3]">
+                    <span>To</span>
+                    <input
+                      aria-label="Report to"
+                      type="date"
+                      value={to}
+                      min={from}
+                      onChange={(event) => setFilter("to", event.target.value)}
+                      className={dateInputClass}
+                    />
+                  </label>
+                </div>
+              )}
+              {hasFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-10 shrink-0"
+                  onClick={() => setView({ ...defaults, preset })}
+                >
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div
+            className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 ${
+              preset === "leave-taken" ? "lg:grid-cols-6" : "lg:grid-cols-5"
+            }`}
+          >
+            <select
+              aria-label="Filter by status"
+              value={status}
+              onChange={(event) => setFilter("status", event.target.value)}
+              className={selectClass}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+
+            <select
+              aria-label="Filter by department"
+              value={department}
+              onChange={(event) => setFilter("department", event.target.value)}
+              className={selectClass}
+            >
+              <option value="all">All departments</option>
+              {(tenant?.departments || []).map((item) => (
+                <option value={item.department_id} key={item.department_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by manager"
+              value={manager}
+              onChange={(event) => setFilter("manager", event.target.value)}
+              className={selectClass}
+            >
+              <option value="all">All managers</option>
+              {data.employees
+                .filter((item) => item.status === "active")
+                .map((item) => (
+                  <option value={item.employee_id} key={item.employee_id}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+
+            <select
+              aria-label="Filter by job"
+              value={job}
+              onChange={(event) => setFilter("job", event.target.value)}
+              className={selectClass}
+            >
+              <option value="all">All jobs</option>
+              {data["job-profiles"].map((item) => (
+                <option value={item.job_id} key={item.job_id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by location"
+              value={location}
+              onChange={(event) => setFilter("location", event.target.value)}
+              className={selectClass}
+            >
+              <option value="all">All locations</option>
+              {data.locations.map((item) => (
+                <option value={item.location_id} key={item.location_id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+
+            {preset === "leave-taken" ? (
+              <select
+                aria-label="Filter by leave type"
+                value={leaveType}
+                onChange={(event) => setFilter("leaveType", event.target.value)}
+                className={selectClass}
+              >
+                <option value="all">All leave types</option>
+                {data["leave-types"]
+                  .filter((item) => item.status === "active")
+                  .map((item) => (
+                    <option value={item.leave_type_id} key={item.leave_type_id}>
+                      {item.name}
+                    </option>
+                  ))}
+              </select>
+            ) : null}
+          </div>
+        </div>
+
+        {loading && !report ? (
+          <Loading />
+        ) : error ? (
+          <ErrorState message={error} retry={load} />
+        ) : (
+          <AnimatedContent
+            key={activeReportPreset}
+            direction="horizontal"
+            distance={14}
+            reverse={slideReverse}
+            duration={0.22}
+            ease="power3.out"
+            initialOpacity={0}
+            scrollTrigger={false}
+            className={`space-y-5 transition-opacity duration-150 ${
+              loading ? "opacity-65" : "opacity-100"
+            }`}
+          >
+            <aside
+              aria-label="Report note"
+              className="rounded-[10px] border border-[#262626] bg-[#121212] px-5 py-4"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold text-white">
+                  {report?.title}
+                </h2>
+                <p className="text-xs text-[#9E9E9E] tabular-nums">
+                  {formatCount(report?.total || 0, "matching row", "matching rows")} · Generated{" "}
+                  {dateTime(report?.generated_at)} · {report?.tenant?.timezone}
+                </p>
+              </div>
+              <p className="mt-2 max-w-4xl text-sm leading-relaxed text-[#B8B8B8]">
+                {report?.basis}
+              </p>
+            </aside>
+
+            {report?.items?.length ? (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label={report?.title || "Report table"}
+                className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                        {columns.map(([key, label]) => (
+                          <th
+                            scope="col"
+                            key={key}
+                            className={`px-5 py-3.5 font-semibold whitespace-nowrap ${
+                              NUMERIC_REPORT_KEYS.has(key) ? "text-right" : ""
+                            }`}
+                          >
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1F1F1F]">
+                      {report.items.map((row, index) => (
+                        <tr
+                          key={`${row.employee_id || row.department_id || "row"}-${index}`}
+                          className="transition-colors hover:bg-[#171717]"
+                        >
+                          {columns.map(([key]) => {
+                            const numeric = NUMERIC_REPORT_KEYS.has(key);
+                            const cellTone =
+                              key === "employee_number"
+                                ? "font-mono text-xs text-[#D4D4D4] whitespace-nowrap"
+                                : key === "name" || key === "department_name"
+                                  ? "font-semibold text-white whitespace-nowrap"
+                                  : key === "as_of" || key === "start_date" || key === "end_date"
+                                    ? "whitespace-nowrap tabular-nums text-[#D4D4D4]"
+                                    : key === "reason"
+                                      ? "max-w-[16rem] text-[#B3B3B3] leading-snug"
+                                      : numeric
+                                        ? "text-right tabular-nums text-[#E5E5E5] whitespace-nowrap"
+                                        : "whitespace-nowrap text-[#D4D4D4]";
+                            return (
+                              <td className={`px-5 py-4 ${cellTone}`} key={key}>
+                                {formatCellValue(key, row)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={report.page}
+                  pageCount={report.page_count}
+                  pageSize={report.page_size}
+                  total={report.total}
+                  onPage={(value) => setView({ page: String(value) })}
+                  onPageSize={(value) => setView({ pageSize: String(value), page: "1" })}
+                />
+              </div>
+            ) : (
+              <Empty
+                title="No report rows"
+                detail="Adjust the date range or filters."
+              />
+            )}
+          </AnimatedContent>
+        )}
+      </div>
     </div>
   );
 }
@@ -7747,7 +10165,8 @@ function Policies({ data, refresh, notify }) {
   const [modal, setModal] = useState(null);
   const [editingPolicy, setEditingPolicy] = useState(null);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("active");
+  const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("leave_type");
   const [leaveType, setLeaveType] = useState({
     name: "",
     code: "",
@@ -7766,19 +10185,57 @@ function Policies({ data, refresh, notify }) {
     allow_partial_day: true,
     effective_from: new Date().toISOString().slice(0, 10),
   });
-  const type = (id) =>
-    data["leave-types"].find((x) => x.leave_type_id === id)?.name || id;
-  const job = (id) =>
-    data["job-profiles"].find((x) => x.job_id === id)?.title || id;
-  const activeJobs = data["job-profiles"].filter((item) => item.status === "active");
-  const groupedPolicies = groupLeavePolicies(data["job-leave-policies"]);
-  const visiblePolicies = groupedPolicies.filter(
-    (item) =>
-      (status === "all" || item.status === status) &&
-      `${type(item.leave_type_id)} ${item.job_ids.map(job).join(" ")}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  const type = useCallback(
+    (id) => data["leave-types"].find((x) => x.leave_type_id === id)?.name || id,
+    [data["leave-types"]],
   );
+  const job = useCallback(
+    (id) => data["job-profiles"].find((x) => x.job_id === id)?.title || id,
+    [data["job-profiles"]],
+  );
+  const activeJobs = data["job-profiles"].filter((item) => item.status === "active");
+  const groupedPolicies = useMemo(
+    () => groupLeavePolicies(data["job-leave-policies"]),
+    [data["job-leave-policies"]],
+  );
+  const activePoliciesCount = useMemo(
+    () => groupedPolicies.filter((item) => item.status === "active").length,
+    [groupedPolicies],
+  );
+  const visiblePolicies = useMemo(
+    () =>
+      groupedPolicies
+        .filter(
+          (item) =>
+            (status === "all" || item.status === status) &&
+            `${type(item.leave_type_id)} ${item.job_ids.map(job).join(" ")}`
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+        )
+        .sort((left, right) => {
+          if (sort === "jobs") {
+            return (
+              right.job_ids.length - left.job_ids.length ||
+              type(left.leave_type_id).localeCompare(type(right.leave_type_id))
+            );
+          }
+          if (sort === "allowance") {
+            return (
+              Number(right.annual_allotment || 0) - Number(left.annual_allotment || 0) ||
+              type(left.leave_type_id).localeCompare(type(right.leave_type_id))
+            );
+          }
+          return type(left.leave_type_id).localeCompare(type(right.leave_type_id));
+        }),
+    [groupedPolicies, status, query, sort, type, job],
+  );
+  const hasFilters = Boolean(query.trim()) || status !== "all" || sort !== "leave_type";
+  const clearFilters = () => {
+    setQuery("");
+    setStatus("all");
+    setSort("leave_type");
+  };
+
   useEffect(() => {
     setMapping((value) => ({
       ...value,
@@ -7924,57 +10381,167 @@ function Policies({ data, refresh, notify }) {
     }
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Header
         title="Leave policies"
         detail="Create each policy once, then assign the jobs that use it."
         action={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setModal("type")}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setModal("type")}>
               New leave type
             </Button>
             <Button onClick={openCreateMapping}>New policy</Button>
           </div>
         }
       />
-      <FilterToolbar viewKey="policies" resultCount={visiblePolicies.length} query={query} onQuery={setQuery} filters={[{ label: "Status", value: status, onChange: setStatus, options: [{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "all", label: "All statuses" }] }]} onClear={() => { setQuery(""); setStatus("active"); }} />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {groupedPolicies.length} leave{" "}
+        {groupedPolicies.length === 1 ? "policy" : "policies"} · {activePoliciesCount} active ·{" "}
+        {activeJobs.length} active {activeJobs.length === 1 ? "job" : "jobs"}
+      </p>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full sm:w-96 lg:w-[28rem]">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search leave policies"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search leave type or assigned job…"
+            className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+          <div className="w-full sm:w-40">
+            <select
+              aria-label="Policy status filter"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div className="w-full sm:w-44">
+            <select
+              aria-label="Sort leave policies"
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+              className="glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            >
+              <option value="leave_type">Sort: Leave type</option>
+              <option value="jobs">Sort: Assigned jobs</option>
+              <option value="allowance">Sort: Allowance</option>
+            </select>
+          </div>
+
+          {hasFilters ? (
+            <Button type="button" variant="ghost" size="sm" className="h-10" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
       {visiblePolicies.length ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {visiblePolicies.map((item) => (
-            <Card key={item.policy_id}>
-              <CardHeader>
-                <CardTitle>{type(item.leave_type_id)}</CardTitle>
-                <CardDescription>Assigned to {item.job_ids.length} {item.job_ids.length === 1 ? "job" : "jobs"}</CardDescription>
-              </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-3 text-sm">
-                <div className="col-span-2">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assigned jobs</p>
-                  <div className="flex flex-wrap gap-2">
-                    {item.job_ids.map((jobId) => (
-                      <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold" key={jobId}>{job(jobId)}</span>
-                    ))}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {visiblePolicies.map((item) => {
+            const leaveTypeInfo = data["leave-types"].find(
+              (entry) => entry.leave_type_id === item.leave_type_id,
+            );
+            return (
+              <Card
+                key={item.policy_id}
+                className="flex min-w-0 flex-col justify-between transition-colors hover:border-[#363636]"
+              >
+                <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-4">
+                  <div className="min-w-0">
+                    <CardTitle className="truncate text-base font-semibold tracking-tight text-white">
+                      {type(item.leave_type_id)}
+                    </CardTitle>
+                    <CardDescription className="mt-1 text-xs text-[#A3A3A3]">
+                      Assigned to {item.job_ids.length}{" "}
+                      {item.job_ids.length === 1 ? "job" : "jobs"}
+                      {leaveTypeInfo?.unit ? ` · Unit: ${human(leaveTypeInfo.unit)}` : ""}
+                      {item.effective_from ? ` · Effective ${date(item.effective_from)}` : ""}
+                    </CardDescription>
                   </div>
-                </div>
-                <Row label="Annual allowance" value={formatLeaveAmount(item.annual_allotment)} />
-                <Row label="Carry-over limit" value={formatLeaveAmount(item.carry_over_limit)} />
-                <Row label="Accrual" value={human(item.accrual_rule?.type || "monthly")} />
-                <Row label="Balance resets" value={human(item.accrual_rule?.reset_frequency || "annually")} />
-                <Row
-                  label="Negative balance"
-                  value={item.allow_negative ? "Allowed" : "Not allowed"}
-                />
-                <Row
-                  label="Partial day"
-                  value={item.allow_partial_day ? "Allowed" : "Not allowed"}
-                />
-                <div className="col-span-2">
-                  <Button variant="outline" size="sm" onClick={() => openEditMapping(item)}>
-                    Edit policy
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  <div className="shrink-0 pt-0.5">
+                    <Status value={item.status} />
+                  </div>
+                </CardHeader>
+                <CardContent className="flex flex-1 flex-col justify-between gap-4 pt-0 text-sm">
+                  <div className="space-y-4">
+                    <div>
+                      <p className="mb-2 text-[11px] font-medium text-[#8E8E8E]">Assigned jobs</p>
+                      <div className="flex flex-wrap gap-2">
+                        {item.job_ids.map((jobId) => (
+                          <span
+                            className="rounded-[6px] border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-xs font-medium text-[#E5E5E5]"
+                            key={jobId}
+                          >
+                            {job(jobId)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-y border-[#1F1F1F] py-4 sm:grid-cols-4">
+                      <div>
+                        <p className="text-[11px] font-medium text-[#8E8E8E]">Annual allowance</p>
+                        <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                          {formatLeaveAmount(item.annual_allotment)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium text-[#8E8E8E]">Carry-over limit</p>
+                        <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                          {formatLeaveAmount(item.carry_over_limit)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium text-[#8E8E8E]">Accrual</p>
+                        <p className="mt-1 text-sm font-semibold text-white">
+                          {human(item.accrual_rule?.type || "monthly")}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium text-[#8E8E8E]">Balance resets</p>
+                        <p className="mt-1 text-sm font-semibold text-white">
+                          {human(item.accrual_rule?.reset_frequency || "annually")}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <p className="text-xs text-[#A3A3A3]">
+                      Negative balance:{" "}
+                      <span className="font-medium text-[#E5E5E5]">
+                        {item.allow_negative ? "Allowed" : "Not allowed"}
+                      </span>
+                      {" · "}Partial day:{" "}
+                      <span className="font-medium text-[#E5E5E5]">
+                        {item.allow_partial_day ? "Allowed" : "Not allowed"}
+                      </span>
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => openEditMapping(item)}>
+                      Edit policy
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       ) : (
         <Empty
@@ -7983,189 +10550,256 @@ function Policies({ data, refresh, notify }) {
         />
       )}
       {modal === "type" && (
-        <Modal title="Create leave type" close={() => setModal(null)}>
-          <form className="space-y-4" onSubmit={createType}>
-            <Field
-              label="Name"
-              value={leaveType.name}
-              required
-              onChange={(v) => setLeaveType({ ...leaveType, name: v })}
-            />
-            <Field
-              label="Code"
-              value={leaveType.code}
-              required
-              onChange={(v) => setLeaveType({ ...leaveType, code: v })}
-            />
-            <label className="block text-sm font-semibold">
-              Unit
-              <select
-                aria-label="Leave unit"
-                value={leaveType.unit}
-                onChange={(e) =>
-                  setLeaveType({ ...leaveType, unit: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                <option value="days">Days</option>
-                <option value="hours">Hours</option>
-              </select>
-            </label>
-            <Field
-              label="Color"
-              type="color"
-              value={leaveType.color}
-              onChange={(v) => setLeaveType({ ...leaveType, color: v })}
-            />
-            <Field
-              label="Description"
-              value={leaveType.description}
-              onChange={(v) => setLeaveType({ ...leaveType, description: v })}
-            />
-            <label className="flex gap-2 text-sm font-semibold">
-              <input
-                type="checkbox"
-                checked={leaveType.is_paid}
-                onChange={(e) =>
-                  setLeaveType({ ...leaveType, is_paid: e.target.checked })
-                }
+        <Modal title="Create leave type" close={() => setModal(null)} maxWidth="max-w-lg">
+          <form className="space-y-5" onSubmit={createType}>
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Name"
+                  placeholder="e.g. Wellness Leave"
+                  value={leaveType.name}
+                  required
+                  autoFocus
+                  onChange={(v) => setLeaveType({ ...leaveType, name: v })}
+                />
+                <Field
+                  label="Code"
+                  placeholder="e.g. WELLNESS"
+                  value={leaveType.code}
+                  required
+                  onChange={(v) => setLeaveType({ ...leaveType, code: v })}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-semibold text-white">
+                  Unit
+                  <select
+                    aria-label="Leave unit"
+                    value={leaveType.unit}
+                    onChange={(e) =>
+                      setLeaveType({ ...leaveType, unit: e.target.value })
+                    }
+                    className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                  >
+                    <option value="days">Days</option>
+                    <option value="hours">Hours</option>
+                  </select>
+                </label>
+                <Field
+                  label="Color"
+                  type="color"
+                  value={leaveType.color}
+                  onChange={(v) => setLeaveType({ ...leaveType, color: v })}
+                />
+              </div>
+              <Field
+                label="Description"
+                placeholder="Optional policy description"
+                value={leaveType.description}
+                onChange={(v) => setLeaveType({ ...leaveType, description: v })}
               />
-              Paid leave
-            </label>
-            <Button className="w-full">Create leave type</Button>
+              <label className="inline-flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-[#E5E5E5] transition-colors hover:border-[#454545]">
+                <input
+                  type="checkbox"
+                  checked={leaveType.is_paid}
+                  onChange={(e) =>
+                    setLeaveType({ ...leaveType, is_paid: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                />
+                <span>Paid leave</span>
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
+              <ModalCancelButton onClick={() => setModal(null)}>
+                Cancel
+              </ModalCancelButton>
+              <Button type="submit">Create leave type</Button>
+            </div>
           </form>
         </Modal>
       )}
       {modal === "mapping" && (
-        <Modal title={editingPolicy ? "Edit leave policy" : "Create leave policy"} close={closeMapping}>
-          <form className="space-y-4" onSubmit={saveMapping}>
-            <label className="block text-sm font-semibold">
-              Leave type
-              <select
-                aria-label="Policy leave type"
-                value={mapping.leave_type_id}
-                disabled={Boolean(editingPolicy)}
-                onChange={(e) =>
-                  setMapping({ ...mapping, leave_type_id: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                {data["leave-types"]
-                  .filter((item) => item.status === "active")
-                  .map((item) => (
-                    <option key={item.leave_type_id} value={item.leave_type_id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <fieldset>
-              <legend className="text-sm font-semibold">Assigned jobs</legend>
-              <div className="mt-2 max-h-52 divide-y overflow-y-auto rounded-lg border bg-white">
-                {activeJobs.map((item) => {
-                  const alreadyAssigned = Boolean(editingPolicy?.job_ids.includes(item.job_id));
-                  const unavailable = jobHasAnotherPolicy(item.job_id);
-                  return (
-                    <label className={`flex min-h-11 items-center gap-3 px-3 py-2 text-sm ${unavailable ? "text-muted-foreground" : ""}`} key={item.job_id}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Assign ${item.title}`}
-                        checked={mapping.job_ids.includes(item.job_id)}
-                        disabled={alreadyAssigned || unavailable}
-                        onChange={() => toggleJob(item.job_id)}
-                      />
-                      <span className="flex-1 font-medium">{item.title}</span>
-                      {alreadyAssigned ? <span className="text-xs text-muted-foreground">Assigned</span> : unavailable ? <span className="text-xs">Uses another policy</span> : null}
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">Existing assignments stay in place so current employee eligibility is not removed.</p>
-            </fieldset>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Annual allowance"
-                type="number"
-                min="0"
-                step="0.01"
-                value={mapping.annual_allotment}
-                onChange={(v) =>
-                  setMapping({ ...mapping, annual_allotment: v })
-                }
-              />
-              <Field
-                label="Carry-over limit"
-                type="number"
-                min="0"
-                step="0.01"
-                value={mapping.carry_over_limit}
-                disabled={mapping.reset_frequency === "monthly"}
-                helperText={mapping.reset_frequency === "monthly" ? "Not used because this balance resets every month." : "Maximum unused leave that may move into the next policy year."}
-                onChange={(v) =>
-                  setMapping({ ...mapping, carry_over_limit: v })
-                }
-              />
-            </div>
-            <label className="block text-sm font-semibold">
-              Balance resets
-              <select
-                aria-label="Balance reset frequency"
-                value={mapping.reset_frequency}
-                onChange={(e) =>
-                  setMapping({ ...mapping, reset_frequency: e.target.value })
-                }
-                className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
-              >
-                <option value="annually">Annually</option>
-                <option
-                  value="monthly"
-                  disabled={Boolean(editingPolicy && editingPolicy.accrual_rule?.type !== "monthly")}
+        <Modal
+          title={editingPolicy ? "Edit leave policy" : "Create leave policy"}
+          close={closeMapping}
+          maxWidth="max-w-3xl"
+        >
+          <form className="space-y-5" onSubmit={saveMapping}>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block text-sm font-semibold text-white">
+                Leave type
+                <select
+                  aria-label="Policy leave type"
+                  value={mapping.leave_type_id}
+                  disabled={Boolean(editingPolicy)}
+                  onChange={(e) =>
+                    setMapping({ ...mapping, leave_type_id: e.target.value })
+                  }
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
                 >
-                  Monthly
-                </option>
-              </select>
-              <p className="mt-1 text-xs font-normal text-muted-foreground">
-                Monthly expires unused leave before the next credit. Annually carries up to the configured limit.
-              </p>
-            </label>
-            <div className="rounded-lg bg-muted p-3 text-sm">
-              {(editingPolicy?.accrual_rule?.type || "monthly") === "monthly" ? (
-                <>Monthly credit: <b>{formatLeaveAmount(Number(mapping.annual_allotment) / 12)}</b></>
-              ) : (
-                <>Accrual schedule: <b>Annual</b></>
-              )}
+                  {data["leave-types"]
+                    .filter((item) => item.status === "active")
+                    .map((item) => (
+                      <option key={item.leave_type_id} value={item.leave_type_id}>
+                        {item.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              <label className="block text-sm font-semibold text-white">
+                Balance resets
+                <select
+                  aria-label="Balance reset frequency"
+                  value={mapping.reset_frequency}
+                  onChange={(e) =>
+                    setMapping({ ...mapping, reset_frequency: e.target.value })
+                  }
+                  className="glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+                >
+                  <option value="annually">Annually</option>
+                  <option
+                    value="monthly"
+                    disabled={Boolean(editingPolicy && editingPolicy.accrual_rule?.type !== "monthly")}
+                  >
+                    Monthly
+                  </option>
+                </select>
+              </label>
+
+              <Field
+                label="Effective from"
+                type="date"
+                value={mapping.effective_from}
+                required
+                onChange={(v) => setMapping({ ...mapping, effective_from: v })}
+              />
             </div>
-            <label className="flex gap-2 text-sm font-semibold">
-              <input
-                type="checkbox"
-                checked={mapping.allow_negative}
-                onChange={(e) =>
-                  setMapping({ ...mapping, allow_negative: e.target.checked })
-                }
-              />
-              Allow negative balance
-            </label>
-            <label className="flex gap-2 text-sm font-semibold">
-              <input
-                type="checkbox"
-                checked={mapping.allow_partial_day}
-                onChange={(e) =>
-                  setMapping({
-                    ...mapping,
-                    allow_partial_day: e.target.checked,
-                  })
-                }
-              />
-              Allow partial days
-            </label>
-            <Field
-              label="Effective from"
-              type="date"
-              value={mapping.effective_from}
-              required
-              onChange={(v) => setMapping({ ...mapping, effective_from: v })}
-            />
-            <Button className="w-full">{editingPolicy ? "Save policy" : "Create policy"}</Button>
+
+            <div className="grid gap-5 md:grid-cols-12">
+              <fieldset className="min-w-0 md:col-span-6">
+                <legend className="text-sm font-semibold text-white">Assigned jobs</legend>
+                <div className="dialog-scroll mt-2 max-h-48 divide-y divide-[#242424] overflow-y-auto rounded-[8px] border border-[#2E2E2E] bg-[#161616]">
+                  {activeJobs.map((item) => {
+                    const alreadyAssigned = Boolean(editingPolicy?.job_ids.includes(item.job_id));
+                    const unavailable = jobHasAnotherPolicy(item.job_id);
+                    return (
+                      <label
+                        className={`flex min-h-11 items-center gap-2.5 px-3 py-2 text-sm ${unavailable ? "text-[#737373]" : "text-[#E5E5E5]"}`}
+                        key={item.job_id}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Assign ${item.title}`}
+                          checked={mapping.job_ids.includes(item.job_id)}
+                          disabled={alreadyAssigned || unavailable}
+                          onChange={() => toggleJob(item.job_id)}
+                          className="h-4 w-4 shrink-0 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                        />
+                        <span className="min-w-0 flex-1 truncate font-medium">{item.title}</span>
+                        {alreadyAssigned ? (
+                          <span className="shrink-0 text-xs text-[#A3A3A3]">Assigned</span>
+                        ) : unavailable ? (
+                          <span className="shrink-0 text-xs text-[#8E8E8E]">In use</span>
+                        ) : null}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#A3A3A3]">
+                  Existing assignments stay in place so current employee eligibility is preserved.
+                </p>
+              </fieldset>
+
+              <div className="min-w-0 space-y-4 md:col-span-6">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="Annual allowance"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={mapping.annual_allotment}
+                    onChange={(v) =>
+                      setMapping({ ...mapping, annual_allotment: v })
+                    }
+                  />
+                  <Field
+                    label="Carry-over limit"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={mapping.carry_over_limit}
+                    disabled={mapping.reset_frequency === "monthly"}
+                    helperText={
+                      mapping.reset_frequency === "monthly"
+                        ? "Disabled on monthly reset."
+                        : "Max unused leave carried over."
+                    }
+                    onChange={(v) =>
+                      setMapping({ ...mapping, carry_over_limit: v })
+                    }
+                  />
+                </div>
+
+                <div className="rounded-[8px] border border-[#262626] bg-[#161616] px-4 py-3 text-sm text-[#D4D4D4]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {(editingPolicy?.accrual_rule?.type || "monthly") === "monthly" ? (
+                        <>
+                          Monthly credit:{" "}
+                          <b className="tabular-nums text-white">
+                            {formatLeaveAmount(Number(mapping.annual_allotment) / 12)}
+                          </b>
+                        </>
+                      ) : (
+                        <>
+                          Accrual schedule: <b className="text-white">Annual</b>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-xs text-[#8E8E8E]">
+                      {mapping.reset_frequency === "monthly"
+                        ? "Expires unused leave monthly"
+                        : "Carries up to limit annually"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <label className="inline-flex h-10 flex-1 cursor-pointer items-center gap-2 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-xs font-medium text-[#E5E5E5] transition-colors hover:border-[#454545] whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={mapping.allow_negative}
+                      onChange={(e) =>
+                        setMapping({ ...mapping, allow_negative: e.target.checked })
+                      }
+                      className="h-4 w-4 shrink-0 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                    />
+                    <span>Allow negative balance</span>
+                  </label>
+                  <label className="inline-flex h-10 flex-1 cursor-pointer items-center gap-2 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-xs font-medium text-[#E5E5E5] transition-colors hover:border-[#454545] whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={mapping.allow_partial_day}
+                      onChange={(e) =>
+                        setMapping({
+                          ...mapping,
+                          allow_partial_day: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 shrink-0 rounded border-[#454545] bg-[#121212] accent-[#FACC15]"
+                    />
+                    <span>Allow partial days</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
+              <ModalCancelButton onClick={closeMapping}>Cancel</ModalCancelButton>
+              <Button type="submit">{editingPolicy ? "Save policy" : "Create policy"}</Button>
+            </div>
           </form>
         </Modal>
       )}
@@ -8198,58 +10832,293 @@ function Audit({ data, notify }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError("");
-    api.auditEvents({ q: debouncedQuery, actor_user_id: actor === "all" ? "" : actor, action: action === "all" ? "" : action, target_type: target === "all" ? "" : target, from, to, direction: sort === "oldest" ? "asc" : "desc", page, page_size: pageSize })
+    api
+      .auditEvents({
+        q: debouncedQuery,
+        actor_user_id: actor === "all" ? "" : actor,
+        action: action === "all" ? "" : action,
+        target_type: target === "all" ? "" : target,
+        from,
+        to,
+        direction: sort === "oldest" ? "asc" : "desc",
+        page,
+        page_size: pageSize,
+      })
       .then((next) => {
         if (cancelled) return;
         setResult(next);
         if (next.total && page > next.page_count) setView({ page: String(next.page_count) });
       })
-      .catch((failure) => { if (!cancelled) setError(failure.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .catch((failure) => {
+        if (!cancelled) setError(failure.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [debouncedQuery, actor, action, target, from, to, sort, page, pageSize, retry]);
+
   const { items: visible, total, page_count: pageCount, facets } = result;
-  const auditTime = (value) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: data.tenants[0]?.timezone || "UTC" }).format(new Date(value));
+  const auditTime = (value) =>
+    new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: data.tenants[0]?.timezone || "UTC",
+    }).format(new Date(value));
   const setFilter = (key, value) => setView({ [key]: value, page: "1" });
+  const hasFilters =
+    Boolean(query.trim()) ||
+    action !== "all" ||
+    target !== "all" ||
+    actor !== "all" ||
+    Boolean(from) ||
+    Boolean(to) ||
+    sort !== "newest";
+
   const exportCsv = async () => {
     try {
-      const result = await api.downloadCsv(`/audit-events/export.csv?${new URLSearchParams({ q: query, actor_user_id: actor === "all" ? "" : actor, action: action === "all" ? "" : action, target_type: target === "all" ? "" : target, from, to, direction: sort === "oldest" ? "asc" : "desc" })}`);
+      const exported = await api.downloadCsv(
+        `/audit-events/export.csv?${new URLSearchParams({
+          q: query,
+          actor_user_id: actor === "all" ? "" : actor,
+          action: action === "all" ? "" : action,
+          target_type: target === "all" ? "" : target,
+          from,
+          to,
+          direction: sort === "oldest" ? "asc" : "desc",
+        })}`,
+      );
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(result.blob);
-      link.download = result.filename;
+      link.href = URL.createObjectURL(exported.blob);
+      link.download = exported.filename;
       link.click();
       URL.revokeObjectURL(link.href);
       notify("Audit CSV exported.");
-    } catch (error) { notify(error.message, "error"); }
+    } catch (failure) {
+      notify(failure.message, "error");
+    }
   };
+
+  const selectClass =
+    "glass-select h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+  const dateInputClass =
+    "h-10 rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+
   return (
-    <div className="space-y-5">
-      <Header title="Audit events" detail="Immutable tenant activity with filtered CSV export. Times use the organization timezone." action={<Button onClick={exportCsv} disabled={loading || Boolean(error) || query !== debouncedQuery}>Export all filtered events</Button>} />
-      <FilterToolbar
-        viewKey="audit"
-        viewState={view}
-        onApplyState={(next) => setView({ ...defaults, ...next })}
-        query={query}
-        onQuery={(value) => setFilter("query", value)}
-        sort={sort}
-        onSort={(value) => setFilter("sort", value)}
-        sortOptions={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]}
-        resultCount={loading ? undefined : total}
-        filters={[
-          { id: "action", label: "Action", value: action, onChange: (value) => setFilter("action", value), options: [{ value: "all", label: "All actions" }, ...facets.actions.map((value) => ({ value, label: human(value) }))] },
-          { id: "target", label: "Target", value: target, onChange: (value) => setFilter("target", value), options: [{ value: "all", label: "All targets" }, ...facets.targets.map((value) => ({ value, label: human(value) }))] },
-          { id: "actor", label: "Actor", value: actor, onChange: (value) => setFilter("actor", value), options: [{ value: "all", label: "All actors" }, ...facets.actors.map(([value, label]) => ({ value, label }))] },
-        ]}
-        onClear={() => resetView()}
-      >
-        <label className="text-sm font-semibold">From<input aria-label="Audit from" type="date" value={from} onChange={(event) => setFilter("from", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label>
-        <label className="text-sm font-semibold">To<input aria-label="Audit to" type="date" value={to} onChange={(event) => setFilter("to", event.target.value)} className="mt-2 block h-11 rounded-lg border bg-white px-3" /></label>
-      </FilterToolbar>
-      {loading ? <Loading /> : error ? <ErrorState message={error} retry={() => setRetry((value) => value + 1)} /> : visible.length ? <Card><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b">{["Time", "Actor", "Action", "Target", "Reason"].map((label) => <th className="p-4" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map((item) => <tr className="border-b last:border-0" key={item.event_id}><td className="p-4">{auditTime(item.occurred_at)}</td><td className="p-4">{item.actor}</td><td className="p-4 font-semibold">{human(item.action)}</td><td className="p-4">{item.target_type} · {item.target_name}</td><td className="p-4">{item.reason || "—"}</td></tr>)}</tbody></table><Pagination page={page} pageCount={pageCount} pageSize={pageSize} total={total} onPage={(value) => setView({ page: String(value) })} onPageSize={(value) => setView({ pageSize: String(value), page: "1" })} /></CardContent></Card> : <Empty title="No audit activity matches" detail="Clear a filter or broaden the date range." />}
+    <div className="space-y-6">
+      <Header
+        title="Audit events"
+        detail="Immutable tenant activity with filtered CSV export. Times use the organization timezone."
+        action={
+          <Button
+            onClick={exportCsv}
+            disabled={loading || Boolean(error) || query !== debouncedQuery}
+          >
+            Export all filtered events
+          </Button>
+        }
+      />
+
+      <p className="text-sm text-[#A3A3A3] tabular-nums">
+        {loading
+          ? "Loading audit events…"
+          : `${formatCount(total, "matching event", "matching events")} · ${
+              sort === "oldest" ? "Oldest first" : "Newest first"
+            }${from || to ? ` · ${from || "Start"} to ${to || "Today"}` : ""}`}
+      </p>
+
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full sm:w-96 lg:w-[28rem]">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search audit events"
+              value={query}
+              onChange={(event) => setFilter("query", event.target.value)}
+              placeholder="Search actor, action, target, or reason…"
+              className="h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] pl-9 pr-3 text-sm text-white placeholder:text-[#A3A3A3] outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#A3A3A3]">
+              <span>From</span>
+              <input
+                aria-label="Audit from"
+                type="date"
+                value={from}
+                onChange={(event) => setFilter("from", event.target.value)}
+                className={dateInputClass}
+              />
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#A3A3A3]">
+              <span>To</span>
+              <input
+                aria-label="Audit to"
+                type="date"
+                value={to}
+                min={from || undefined}
+                onChange={(event) => setFilter("to", event.target.value)}
+                className={dateInputClass}
+              />
+            </label>
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-10 shrink-0"
+                onClick={() => resetView()}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <select
+            aria-label="Filter by audit action"
+            value={action}
+            onChange={(event) => setFilter("action", event.target.value)}
+            className={selectClass}
+          >
+            <option value="all">All actions</option>
+            {facets.actions.map((value) => (
+              <option value={value} key={value}>
+                {human(value)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by audit target"
+            value={target}
+            onChange={(event) => setFilter("target", event.target.value)}
+            className={selectClass}
+          >
+            <option value="all">All targets</option>
+            {facets.targets.map((value) => (
+              <option value={value} key={value}>
+                {human(value)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by audit actor"
+            value={actor}
+            onChange={(event) => setFilter("actor", event.target.value)}
+            className={selectClass}
+          >
+            <option value="all">All actors</option>
+            {facets.actors.map(([value, label]) => (
+              <option value={value} key={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Sort audit events"
+            value={sort}
+            onChange={(event) => setFilter("sort", event.target.value)}
+            className={selectClass}
+          >
+            <option value="newest">Sort: Newest first</option>
+            <option value="oldest">Sort: Oldest first</option>
+          </select>
+        </div>
+      </div>
+
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <ErrorState message={error} retry={() => setRetry((value) => value + 1)} />
+      ) : visible.length ? (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Audit events list"
+          className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#242424] bg-[#171717] text-xs font-semibold text-[#B3B3B3]">
+                  <th scope="col" className="px-5 py-3.5 font-semibold whitespace-nowrap">
+                    Time
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold whitespace-nowrap">
+                    Actor
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold whitespace-nowrap">
+                    Action
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold whitespace-nowrap">
+                    Target
+                  </th>
+                  <th scope="col" className="px-5 py-3.5 font-semibold whitespace-nowrap">
+                    Reason
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1F1F1F]">
+                {visible.map((item) => (
+                  <tr
+                    key={item.event_id}
+                    className="transition-colors hover:bg-[#171717]"
+                  >
+                    <td className="px-5 py-4 whitespace-nowrap tabular-nums text-[#D4D4D4]">
+                      {auditTime(item.occurred_at)}
+                    </td>
+                    <td className="px-5 py-4 font-semibold text-white whitespace-nowrap">
+                      {item.actor || "System"}
+                    </td>
+                    <td className="px-5 py-4 font-medium text-[#F5F5F5] whitespace-nowrap">
+                      {human(item.action)}
+                    </td>
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <span className="text-[#9E9E9E]">{human(item.target_type)}</span>
+                      <span className="mx-1.5 text-[#666666]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-[#E5E5E5]">{item.target_name || "—"}</span>
+                    </td>
+                    <td className="px-5 py-4 max-w-[22rem] leading-relaxed text-[#B3B3B3]">
+                      {item.reason || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            total={total}
+            onPage={(value) => setView({ page: String(value) })}
+            onPageSize={(value) => setView({ pageSize: String(value), page: "1" })}
+          />
+        </div>
+      ) : (
+        <Empty
+          title="No audit activity matches"
+          detail="Clear a filter or broaden the date range."
+        />
+      )}
     </div>
   );
 }
@@ -8440,7 +11309,8 @@ const formatCount = (count, singular, many) => `${count} ${count === 1 ? singula
 
 function OrganizationActionsMenu({ tenant, onEdit, onChangeStatus, onResend }) {
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState({ top: 0, right: 24, openUp: false });
+  const [menuPresent, menuShown] = useAnimatedPresence(open);
+  const [menuPos, setMenuPos] = useState({ top: 0, bottom: 0, right: 24, openUp: false });
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
 
@@ -8450,7 +11320,8 @@ function OrganizationActionsMenu({ tenant, onEdit, onChangeStatus, onResend }) {
       const menuHeight = 140;
       const openUp = rect.bottom + menuHeight > window.innerHeight - 16;
       setMenuPos({
-        top: openUp ? rect.top - 8 : rect.bottom + 8,
+        top: rect.bottom + 8,
+        bottom: Math.max(16, window.innerHeight - rect.top + 8),
         right: Math.max(16, window.innerWidth - rect.right),
         openUp,
       });
@@ -8502,17 +11373,27 @@ function OrganizationActionsMenu({ tenant, onEdit, onChangeStatus, onResend }) {
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </Button>
-      {open ? (
+      {menuPresent ? (
         <div
           role="menu"
           aria-label={`Actions for ${tenant.name}`}
-          style={{
-            position: "fixed",
-            top: `${menuPos.top}px`,
-            right: `${menuPos.right}px`,
-            transform: menuPos.openUp ? "translateY(-100%)" : undefined,
-          }}
-          className={`glass-surface z-50 w-48 rounded-[20px] border p-2 text-left text-white ${menuPos.openUp ? "origin-bottom-right menu-enter-up" : "origin-top-right menu-enter-down"}`}
+          data-direction={menuPos.openUp ? "right-up" : "right-down"}
+          data-open={menuShown ? "true" : "false"}
+          inert={!open}
+          style={
+            menuPos.openUp
+              ? {
+                  position: "fixed",
+                  bottom: `${menuPos.bottom}px`,
+                  right: `${menuPos.right}px`,
+                }
+              : {
+                  position: "fixed",
+                  top: `${menuPos.top}px`,
+                  right: `${menuPos.right}px`,
+                }
+          }
+          className="glass-surface dropdown-panel z-50 w-48 rounded-[20px] border p-2 text-left text-white"
         >
           <button
             type="button"
@@ -8950,9 +11831,9 @@ function PlatformOverview({ onEnter, notify }) {
               </div>
             ) : null}
             <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="secondary" onClick={close}>
+              <ModalCancelButton onClick={close}>
                 Cancel
-              </Button>
+              </ModalCancelButton>
               <Button disabled={busy}>
                 {busy ? "Saving…" : "Save organization"}
               </Button>
@@ -8977,7 +11858,7 @@ function PlatformAccess() {
         detail="Platform assignments and tenant workspaces."
         action={
           !error ? (
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-4 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur-md">
+            <span className="inline-flex items-center gap-2 text-xs font-medium tabular-nums text-neutral-300">
               <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
               {rows.length} assignment{rows.length === 1 ? "" : "s"}
             </span>
@@ -9260,14 +12141,356 @@ function PlatformSettings() {
 }
 
 function OrganizationOverview({ data, onNavigate }) {
-  const [auditCount, setAuditCount] = useState(null);
+  const [auditState, setAuditState] = useState({ total: null, items: [], loading: true });
+  const tenantId = data.tenants[0]?.tenant_id;
+  const timeZone = data.tenants[0]?.timezone || "UTC";
+
   useEffect(() => {
     let active = true;
-    setAuditCount(null);
-    api.auditEvents({ page_size: 1 }).then((result) => { if (active) setAuditCount(result.total); }).catch(() => { if (active) setAuditCount(null); });
-    return () => { active = false; };
-  }, [data.tenants[0]?.tenant_id]);
-  return <div className="space-y-5"><Header title="Organization overview" detail="Tenant administration, workforce visibility, and policy health." /><div className="grid gap-4 sm:grid-cols-4"><Metric value={data.employees.filter((item) => item.status === "active").length} label="Active employees" /><Metric value={data["job-profiles"].length} label="Job profiles" /><Metric value={data["leave-requests"].length} label="Leave requests" /><Metric value={auditCount ?? "—"} label="Audit events" /></div><Card><CardHeader><CardTitle>Administration workspace</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-3"><Button variant="outline" onClick={() => onNavigate("jobs")}>Jobs and policies</Button><Button variant="outline" onClick={() => onNavigate("directory")}>Directory</Button><Button variant="outline" onClick={() => onNavigate("reports")}>Reports</Button></CardContent></Card></div>;
+    setAuditState({ total: null, items: [], loading: true });
+    api
+      .auditEvents({ page_size: 5, direction: "desc" })
+      .then((result) => {
+        if (!active) return;
+        setAuditState({
+          total: result.total ?? (result.items || []).length,
+          items: result.items || [],
+          loading: false,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuditState({ total: null, items: [], loading: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId]);
+
+  const activeEmployees = useMemo(
+    () =>
+      (data.employees || [])
+        .filter((item) => item.status === "active")
+        .sort((left, right) => String(left.name || "").localeCompare(String(right.name || ""))),
+    [data.employees],
+  );
+  const departmentsById = useMemo(
+    () => new Map((data.departments || []).map((item) => [item.department_id, item.name])),
+    [data.departments],
+  );
+  const jobsById = useMemo(
+    () => new Map((data["job-profiles"] || []).map((item) => [item.job_id, item])),
+    [data["job-profiles"]],
+  );
+  const employeesById = useMemo(
+    () => new Map((data.employees || []).map((item) => [item.employee_id, item])),
+    [data.employees],
+  );
+  const leaveTypesById = useMemo(
+    () => new Map((data["leave-types"] || []).map((item) => [item.leave_type_id, item.name])),
+    [data["leave-types"]],
+  );
+
+  const headcountByJob = useMemo(() => {
+    const counts = new Map();
+    for (const emp of activeEmployees) {
+      counts.set(emp.job_id, (counts.get(emp.job_id) || 0) + 1);
+    }
+    return counts;
+  }, [activeEmployees]);
+
+  const jobProfiles = useMemo(
+    () =>
+      [...(data["job-profiles"] || [])].sort(
+        (left, right) =>
+          (headcountByJob.get(right.job_id) || 0) - (headcountByJob.get(left.job_id) || 0) ||
+          String(left.title || "").localeCompare(String(right.title || "")),
+      ),
+    [data["job-profiles"], headcountByJob],
+  );
+
+  const leaveRequests = useMemo(() => {
+    const rank = { pending: 0, approved: 1, rejected: 2, cancelled: 3, withdrawn: 4, draft: 5 };
+    return [...(data["leave-requests"] || [])].sort(
+      (left, right) =>
+        (rank[left.status] ?? 9) - (rank[right.status] ?? 9) ||
+        String(right.start_date || "").localeCompare(String(left.start_date || "")),
+    );
+  }, [data["leave-requests"]]);
+
+  const auditTimestamp = (value) => {
+    if (!value) return "—";
+    try {
+      return new Intl.DateTimeFormat("en", {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone,
+      }).format(new Date(value));
+    } catch {
+      return date(value);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Header
+        title="Organization overview"
+        detail="Tenant administration, workforce visibility, and policy health."
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric value={activeEmployees.length} label="Active employees" />
+        <Metric value={jobProfiles.length} label="Job profiles" />
+        <Metric value={leaveRequests.length} label="Leave requests" />
+        <Metric value={auditState.total ?? "—"} label="Audit events" />
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <section
+          aria-labelledby="org-active-employees-title"
+          className="flex min-w-0 flex-col space-y-3 lg:col-span-7"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <h2 id="org-active-employees-title" className="text-base font-semibold text-white">
+                Active employees
+              </h2>
+              <span className="text-xs font-medium tabular-nums text-[#A3A3A3]">
+                {activeEmployees.length}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="View all active employees"
+              onClick={() => onNavigate("directory")}
+            >
+              View all
+            </Button>
+          </div>
+          {activeEmployees.length ? (
+            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+              {activeEmployees.slice(0, 5).map((emp) => {
+                const departmentName = departmentsById.get(emp.department_id) || "Unassigned";
+                const jobTitle = jobsById.get(emp.job_id)?.title || "Role unassigned";
+                return (
+                  <div
+                    key={emp.employee_id}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1A1A1A] text-xs font-semibold text-white">
+                        {initials(emp.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-white">{emp.name}</p>
+                        <p className="truncate text-xs text-[#A3A3A3]">
+                          {emp.employee_number} · {departmentName}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="hidden text-xs text-[#D4D4D4] sm:inline">{jobTitle}</span>
+                      <Status value={emp.status} minimal />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+              No active employees found.
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="org-job-profiles-title"
+          className="flex min-w-0 flex-col space-y-3 lg:col-span-5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <h2 id="org-job-profiles-title" className="text-base font-semibold text-white">
+                Job profiles
+              </h2>
+              <span className="text-xs font-medium tabular-nums text-[#A3A3A3]">
+                {jobProfiles.length}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="View all job profiles"
+              onClick={() => onNavigate("jobs")}
+            >
+              View all
+            </Button>
+          </div>
+          {jobProfiles.length ? (
+            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+              {jobProfiles.slice(0, 5).map((job) => {
+                const departmentName = departmentsById.get(job.department_id) || "General";
+                const weeklyHours = Math.round(Number(job.standard_weekly_mins || 0) / 60);
+                const assignedCount = headcountByJob.get(job.job_id) || 0;
+                return (
+                  <div
+                    key={job.job_id}
+                    className="flex items-start justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">{job.title}</p>
+                      <p className="mt-0.5 text-xs text-[#A3A3A3] tabular-nums">
+                        {departmentName} · {weeklyHours}h/wk ·{" "}
+                        {job.is_ot_eligible ? "OT eligible" : "Standard"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3 pt-0.5">
+                      <span className="text-xs tabular-nums text-[#D4D4D4]">
+                        {assignedCount} {assignedCount === 1 ? "person" : "people"}
+                      </span>
+                      <Status value={job.status || "active"} minimal />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+              No job profiles configured.
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="org-leave-requests-title"
+          className="flex min-w-0 flex-col space-y-3 lg:col-span-5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <h2 id="org-leave-requests-title" className="text-base font-semibold text-white">
+                Leave requests
+              </h2>
+              <span className="text-xs font-medium tabular-nums text-[#A3A3A3]">
+                {leaveRequests.length}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="View all leave requests"
+              onClick={() => onNavigate("approvals")}
+            >
+              View all
+            </Button>
+          </div>
+          {leaveRequests.length ? (
+            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+              {leaveRequests.slice(0, 5).map((item) => {
+                const employeeName =
+                  employeesById.get(item.employee_id)?.name || item.name || "Employee";
+                const leaveLabel = leaveTypesById.get(item.leave_type_id) || "Leave";
+                const durationDays =
+                  item.chargeable_amount ??
+                  chargeableDays(item.start_date, item.end_date, data.holidays || []);
+                return (
+                  <div
+                    key={item.request_id}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <p className="truncate text-sm font-semibold text-white">{employeeName}</p>
+                        <span className="text-xs font-medium text-[#D4D4D4]">{leaveLabel}</span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-[#A3A3A3] tabular-nums">
+                        {date(item.start_date)} – {date(item.end_date)} ·{" "}
+                        {formatLeaveAmount(durationDays)}{" "}
+                        {Number(durationDays) === 1 ? "day" : "days"}
+                        {item.reason ? ` · ${item.reason}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0">
+                      <Status value={item.status} minimal />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+              No leave requests recorded.
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="org-audit-events-title"
+          className="flex min-w-0 flex-col space-y-3 lg:col-span-7"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+              <h2 id="org-audit-events-title" className="text-base font-semibold text-white">
+                Audit events
+              </h2>
+              <span className="text-xs font-medium tabular-nums text-[#A3A3A3]">
+                {auditState.total ?? "—"}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="View all audit events"
+              onClick={() => onNavigate("audit")}
+            >
+              View all
+            </Button>
+          </div>
+          {auditState.loading ? (
+            <div className="flex flex-1 items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+              Loading recent audit events…
+            </div>
+          ) : auditState.items.length ? (
+            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+              {auditState.items.map((item) => (
+                <div
+                  key={item.event_id}
+                  className="flex items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <p className="truncate text-sm font-semibold text-white">
+                        {human(item.action)}
+                      </p>
+                      <span className="text-xs text-[#D4D4D4]">
+                        {item.target_name || item.target_type}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-[#A3A3A3]">
+                      {item.actor || "System"} · {human(item.target_type)}
+                      {item.reason ? ` · ${item.reason}` : ""}
+                    </p>
+                  </div>
+                  <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-[#A3A3A3]">
+                    {auditTimestamp(item.occurred_at)}
+                  </time>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+              No audit activity recorded yet.
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
 }
 
 function Shell({ user, data, loading, error, refresh, logout, onContextChange }) {
@@ -9289,16 +12512,33 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileMenuPresent, profileMenuShown] = useAnimatedPresence(profileMenuOpen);
   const logoutDialogRef = useRef(null);
   const profileMenuContainerRef = useRef(null);
   const profileMenuTriggerRef = useRef(null);
   const profileMenuItemRefs = useRef([]);
   const openLogoutConfirm = () => {
-    logoutDialogRef.current?.showModal();
+    const dialog = logoutDialogRef.current;
+    if (!dialog) return;
+    dialog.removeAttribute("data-closing");
+    if (!dialog.open) dialog.showModal();
   };
-  const closeLogoutConfirm = () => {
-    logoutDialogRef.current?.close();
-  };
+  const closeLogoutConfirm = useCallback(() => {
+    const dialog = logoutDialogRef.current;
+    closeDialogWithAnimation(dialog, () => {
+      if (dialog?.open) dialog.close();
+    });
+  }, []);
+  useEffect(() => {
+    const dialog = logoutDialogRef.current;
+    if (!dialog) return undefined;
+    const handleCancel = (event) => {
+      event.preventDefault();
+      closeLogoutConfirm();
+    };
+    dialog.addEventListener("cancel", handleCancel);
+    return () => dialog.removeEventListener("cancel", handleCancel);
+  }, [closeLogoutConfirm]);
   const confirmLogout = async () => {
     closeLogoutConfirm();
     await logout();
@@ -9672,13 +12912,16 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
           ref={profileMenuContainerRef}
           className="relative mt-4 shrink-0 border-t border-white/10 pt-4"
         >
-          {profileMenuOpen ? (
+          {profileMenuPresent ? (
             <div
               id="sidebar-profile-menu"
               role="menu"
               aria-labelledby="sidebar-profile-trigger"
+              data-direction="up"
+              data-open={profileMenuShown ? "true" : "false"}
+              inert={!profileMenuOpen}
               onKeyDown={handleProfileMenuKeyDown}
-              className="origin-menu-surface menu-enter-up origin-bottom absolute inset-x-0 bottom-full z-50 mb-2 rounded-[14px] border p-1.5 backdrop-blur-xl"
+              className="origin-menu-surface dropdown-panel origin-bottom absolute inset-x-0 bottom-full z-50 mb-2 rounded-[14px] border p-1.5 backdrop-blur-xl"
             >
               <button
                 ref={(node) => {
@@ -9720,36 +12963,44 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
               </button>
             </div>
           ) : null}
-          <button
-            ref={profileMenuTriggerRef}
-            id="sidebar-profile-trigger"
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={profileMenuOpen}
-            aria-controls="sidebar-profile-menu"
-            onClick={() => setProfileMenuOpen((open) => !open)}
-            onKeyDown={handleProfileTriggerKeyDown}
-            className={`flex w-full items-center justify-between gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              profileMenuOpen || page === "profile"
-                ? "bg-white/[0.08]"
-                : "hover:bg-white/[0.05]"
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                choose("profile");
+              }}
+              aria-current={page === "profile" ? "page" : undefined}
+              className={`flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                page === "profile"
+                  ? "bg-white/[0.08]"
+                  : "hover:bg-white/[0.05]"
+              }`}
+            >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[#2E2E2E] bg-[#1B1B1B] text-xs font-semibold text-[#E5E5E5]">
                 {initials(user.display_name)}
               </span>
               <span className="truncate text-sm font-medium text-white">
                 {user.display_name}
               </span>
-            </span>
-            <ChevronUp
-              className={`h-4 w-4 shrink-0 text-[#A3A3A3] transition-transform duration-150 ${
-                profileMenuOpen ? "rotate-180 text-white" : ""
+            </button>
+            <button
+              ref={profileMenuTriggerRef}
+              id="sidebar-profile-trigger"
+              type="button"
+              aria-label="Account options"
+              aria-haspopup="menu"
+              aria-expanded={profileMenuOpen}
+              aria-controls="sidebar-profile-menu"
+              onClick={() => setProfileMenuOpen((open) => !open)}
+              onKeyDown={handleProfileTriggerKeyDown}
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-[8px] text-[#A3A3A3] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                profileMenuOpen ? "bg-white/[0.1] text-white" : ""
               }`}
-              aria-hidden="true"
-            />
-          </button>
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </aside>
       {mobile && (
@@ -9902,7 +13153,7 @@ function InvitationAccept({ onLogin, passwordReset = false }) {
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold text-neutral-200">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-300">
               <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
               Secure link
             </span>
@@ -10163,6 +13414,26 @@ function App() {
       logout={logout}
       onContextChange={setUser}
     />
+  ) : authRouteKey === "login" || authRouteKey === "forgot" || authRouteKey === "register" ? (
+    <AuthShell
+      routeKey={authRouteKey}
+      maxWidth={isRegistrationRoute ? "max-w-[640px]" : "max-w-[420px]"}
+      label={
+        isRegistrationRoute
+          ? "Register your organization"
+          : isForgotPasswordRoute
+            ? "Reset your password"
+            : "Sign in"
+      }
+    >
+      {authRouteKey === "login" ? (
+        <Login onLogin={setUser} />
+      ) : isForgotPasswordRoute ? (
+        <ForgotPassword />
+      ) : (
+        <TenantRegistration onLogin={setUser} />
+      )}
+    </AuthShell>
   ) : (
     <AnimatedContent
       key={authRouteKey}
@@ -10173,15 +13444,7 @@ function App() {
       initialOpacity={0}
       scrollTrigger={false}
     >
-      {isForgotPasswordRoute ? (
-        <ForgotPassword />
-      ) : isRegistrationRoute ? (
-        <TenantRegistration onLogin={setUser} />
-      ) : isInvitationRoute ? (
-        <InvitationAccept onLogin={setUser} />
-      ) : (
-        <Login onLogin={setUser} />
-      )}
+      <InvitationAccept onLogin={setUser} />
     </AnimatedContent>
   );
 }
