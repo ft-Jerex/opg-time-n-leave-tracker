@@ -129,6 +129,7 @@ Select **Reset password** to generate a one-time reset link, then send it privat
 - **Jobs & policies:** maintain job hours, overtime eligibility, and job rules.
 - **Leave policies:** maintain leave types, allowances, carry-over, and request rules.
 - **Overrides:** add or replace employee attendance and make signed leave-balance adjustments when authorized. Always enter a clear reason; replaced attendance remains in the audit history.
+- **Correct past unpaid leave:** in **Overrides**, choose the employee and leave date, select the approved unpaid request and an eligible paid leave type, then enter a correction reason. The app returns the unpaid charge, deducts paid credits, and records the change in the audit history. The request must be from the current balance year.
 
 ### Run reports and check changes
 

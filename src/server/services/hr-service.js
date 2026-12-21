@@ -665,3 +665,118 @@ export const createLeaveOverride = async (req) => withTransaction(async (client)
     balance: updatedBalance.rows[0],
   };
 });
+
+export const reclassifyApprovedLeave = async (req) => withTransaction(async (client) => {
+  const leaveTypeId = String(req.body?.leave_type_id || "").trim();
+  const reason = String(req.body?.reason || "").trim();
+  if (!leaveTypeId || !reason)
+    throw new HttpError(422, "Invalid Request", "A new leave type and correction reason are required.");
+  if (req.expectedVersion === undefined)
+    throw new HttpError(428, "Precondition Required", "If-Match is required for leave corrections.");
+
+  const requestResult = await client.query(
+    `SELECT * FROM leave_requests WHERE tenant_id=$1 AND request_id=$2 FOR UPDATE`,
+    [req.tenantId, req.params.request_id],
+  );
+  if (!requestResult.rowCount)
+    throw new HttpError(404, "Not Found", "Leave request not found.");
+  const current = requestResult.rows[0];
+  if (current.version !== req.expectedVersion)
+    throw new HttpError(409, "Stale Resource", "The leave request changed; refresh before retrying.");
+  if (current.status !== "approved")
+    throw new HttpError(409, "Invalid State", "Only approved leave can be reclassified.");
+  if (current.leave_type_id === leaveTypeId)
+    throw new HttpError(422, "Invalid Request", "Choose a different leave type.");
+  const tenantDate = await client.query(
+    `SELECT (CURRENT_TIMESTAMP AT TIME ZONE timezone)::date AS today FROM tenants WHERE tenant_id=$1`,
+    [req.tenantId],
+  );
+  if (current.end_date >= tenantDate.rows[0].today)
+    throw new HttpError(409, "Leave Period Not Ended", "Only past leave can be reclassified.");
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+    `leave:${req.tenantId}:${current.employee_id}`,
+  ]);
+
+  const sourceType = await client.query(
+    `SELECT unit,is_paid FROM leave_types WHERE tenant_id=$1 AND leave_type_id=$2`,
+    [req.tenantId, current.leave_type_id],
+  );
+  const targetPolicy = await client.query(
+    `SELECT p.allow_negative,p.allow_partial_day,lt.unit,lt.is_paid
+       FROM employees e
+       JOIN job_leave_policies p ON p.tenant_id=e.tenant_id AND p.job_id=e.job_id
+       JOIN leave_types lt ON lt.tenant_id=p.tenant_id AND lt.leave_type_id=p.leave_type_id
+      WHERE e.tenant_id=$1 AND e.employee_id=$2 AND p.leave_type_id=$3
+        AND p.status='active' AND lt.status='active'
+        AND p.effective_from <= $4::date
+        AND (p.effective_to IS NULL OR p.effective_to >= $5::date)
+      ORDER BY p.effective_from DESC LIMIT 1`,
+    [req.tenantId, current.employee_id, leaveTypeId, current.start_date, current.end_date],
+  );
+  if (!sourceType.rowCount || sourceType.rows[0].is_paid || !targetPolicy.rowCount || !targetPolicy.rows[0].is_paid)
+    throw new HttpError(422, "Ineligible Leave", "Choose an eligible paid leave type for this unpaid request.");
+  if (sourceType.rows[0].unit !== targetPolicy.rows[0].unit ||
+      (current.partial_day !== "none" && !targetPolicy.rows[0].allow_partial_day))
+    throw new HttpError(422, "Ineligible Leave", "The paid leave policy does not cover this request's duration.");
+
+  const balances = await client.query(
+    `SELECT * FROM leave_balances
+      WHERE tenant_id=$1 AND employee_id=$2 AND leave_type_id IN ($3,$4)
+      ORDER BY leave_type_id,as_of DESC,balance_id DESC FOR UPDATE`,
+    [req.tenantId, current.employee_id, current.leave_type_id, leaveTypeId],
+  );
+  const source = balances.rows.find((row) => row.leave_type_id === current.leave_type_id);
+  const target = balances.rows.find((row) => row.leave_type_id === leaveTypeId);
+  const amount = Number(current.chargeable_amount);
+  const sourceCharge = await client.query(
+    `SELECT COALESCE(sum(amount),0) AS net_amount FROM leave_ledger_entries
+      WHERE tenant_id=$1 AND source_id=$2 AND leave_type_id=$3
+        AND entry_type IN ('usage','reversal')`,
+    [req.tenantId, current.request_id, current.leave_type_id],
+  );
+  // shortcut: Closed-year balances are rolled forward in place; historical corrections need balance snapshots.
+  if (!source || !target || source.period !== current.start_date.slice(0, 4) ||
+      target.period !== source.period || source.unit !== target.unit || source.unit !== sourceType.rows[0].unit ||
+      Number(source.used) < amount || Number(sourceCharge.rows[0].net_amount) !== -amount)
+    throw new HttpError(422, "Missing Balance", "Current-year leave balances cannot safely cover this correction.");
+  if (!targetPolicy.rows[0].allow_negative && Number(target.remaining) - Number(target.pending) < amount)
+    throw new HttpError(422, "Insufficient Leave Balance", "The paid leave balance available after pending requests is too low.");
+
+  await client.query(
+    `UPDATE leave_balances SET used=used-$1,remaining=remaining+$1,as_of=$4
+      WHERE tenant_id=$2 AND balance_id=$3`,
+    [amount, req.tenantId, source.balance_id, tenantDate.rows[0].today],
+  );
+  await client.query(
+    `UPDATE leave_balances SET used=used+$1,remaining=remaining-$1,as_of=$4
+      WHERE tenant_id=$2 AND balance_id=$3`,
+    [amount, req.tenantId, target.balance_id, tenantDate.rows[0].today],
+  );
+  for (const [typeId, signedAmount, entryType] of [
+    [current.leave_type_id, amount, "reversal"],
+    [leaveTypeId, -amount, "usage"],
+  ]) {
+    await client.query(
+      `INSERT INTO leave_ledger_entries
+        (entry_id,tenant_id,employee_id,leave_type_id,effective_date,amount,
+         entry_type,source_id,reason,created_by,created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [id("ledger"), req.tenantId, current.employee_id, typeId, current.start_date,
+        signedAmount, entryType, current.request_id, reason, req.actor.user_id, now()],
+    );
+  }
+  const updated = await client.query(
+    `UPDATE leave_requests SET leave_type_id=$1,version=version+1
+      WHERE tenant_id=$2 AND request_id=$3 RETURNING *`,
+    [leaveTypeId, req.tenantId, current.request_id],
+  );
+  await audit(client, req, "leave_reclassified", "LeaveRequest", current.request_id, reason, {
+    employee_id: current.employee_id,
+    from_leave_type_id: current.leave_type_id,
+    to_leave_type_id: leaveTypeId,
+    chargeable_amount: amount,
+    start_date: current.start_date,
+    end_date: current.end_date,
+  });
+  return updated.rows[0];
+});

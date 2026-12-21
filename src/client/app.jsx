@@ -8658,6 +8658,7 @@ function Jobs({ data, refresh, notify }) {
 const OVERRIDE_TABS = [
   { id: "balance", label: "Adjust balance" },
   { id: "missed-leave", label: "Missed leave" },
+  { id: "reclassify-leave", label: "Reclassify leave" },
   { id: "clock-out", label: "Clock out" },
   { id: "attendance", label: "Add attendance" },
 ];
@@ -8719,7 +8720,80 @@ function Overrides({ data, refresh, notify, user, tenant }) {
     end_time: "10:00",
     reason: "",
   });
-
+  const [correction, setCorrection] = useState({
+    employee_id: "",
+    local_date: "",
+    request_id: "",
+    leave_type_id: "",
+    reason: "",
+  });
+  const [correctionRequests, setCorrectionRequests] = useState([]);
+  const [correctionError, setCorrectionError] = useState("");
+  const [correctionLoading, setCorrectionLoading] = useState(false);
+  const [correctionBusy, setCorrectionBusy] = useState(false);
+  const correctionEmployeeId = correction.employee_id || employees[0]?.employee_id || "";
+  useEffect(() => {
+    if (!correctionEmployeeId || !correction.local_date) {
+      setCorrectionRequests([]);
+      setCorrectionError("");
+      return;
+    }
+    let active = true;
+    setCorrectionRequests([]);
+    setCorrectionError("");
+    setCorrectionLoading(true);
+    api
+      .list("leave-requests", {
+        employee_id: correctionEmployeeId,
+        status: "approved",
+        from: correction.local_date,
+        to: correction.local_date,
+        limit: 500,
+      })
+      .then((rows) => {
+        if (!active) return;
+        const matches = rows.filter(
+          (row) =>
+            row.end_date < today &&
+            data["leave-types"].find((type) => type.leave_type_id === row.leave_type_id)
+              ?.is_paid === false,
+        );
+        setCorrectionRequests(matches);
+        setCorrection((value) => ({
+          ...value,
+          request_id: matches[0]?.request_id || "",
+          leave_type_id: "",
+        }));
+      })
+      .catch((error) => {
+        if (active) setCorrectionError(error.message);
+      })
+      .finally(() => {
+        if (active) setCorrectionLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [correctionEmployeeId, correction.local_date, today, data["leave-types"]]);
+  const correctionRequest = correctionRequests.find(
+    (row) => row.request_id === correction.request_id,
+  );
+  const correctionSourceType = data["leave-types"].find(
+    (type) => type.leave_type_id === correctionRequest?.leave_type_id,
+  );
+  const correctionPaidTypes = types.filter(
+    (type) => type.is_paid && type.unit === correctionSourceType?.unit,
+  );
+  const correctionSourceBalance = data["leave-balances"].find(
+    (row) =>
+      row.employee_id === correctionEmployeeId &&
+      row.leave_type_id === correctionRequest?.leave_type_id,
+  );
+  const correctionPaidBalance = data["leave-balances"].find(
+    (row) =>
+      row.employee_id === correctionEmployeeId &&
+      row.leave_type_id === correction.leave_type_id,
+  );
   useEffect(() => {
     setForm((value) => ({
       ...value,
@@ -8919,11 +8993,45 @@ function Overrides({ data, refresh, notify, user, tenant }) {
       notify(error.message, "error");
     }
   };
+  const submitCorrection = async (event) => {
+    event.preventDefault();
+    if (
+      !correctionRequest ||
+      !correction.leave_type_id ||
+      !window.confirm(
+        `Change ${date(correctionRequest.start_date)} leave from ${correctionSourceType?.name} to ${correctionPaidTypes.find((type) => type.leave_type_id === correction.leave_type_id)?.name}? This returns the unpaid leave charge and deducts ${formatLeaveAmount(correctionRequest.chargeable_amount)} paid leave credits.`,
+      )
+    )
+      return;
+    setCorrectionBusy(true);
+    try {
+      await api.reclassifyLeave(
+        correctionRequest.request_id,
+        {
+          leave_type_id: correction.leave_type_id,
+          reason: correction.reason,
+        },
+        correctionRequest.version,
+      );
+      notify("Past leave changed to paid leave and balances updated.");
+      setCorrection((value) => ({
+        ...value,
+        local_date: "",
+        request_id: "",
+        leave_type_id: "",
+        reason: "",
+      }));
+      await refresh();
+    } catch (error) {
+      notify(error.message, "error");
+    } finally {
+      setCorrectionBusy(false);
+    }
+  };
 
   const selectClass =
     "glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
   const openSessionCount = openSessions ? openSessions.length : null;
-
   return (
     <div className="space-y-6">
       <Header
@@ -9248,6 +9356,159 @@ function Overrides({ data, refresh, notify, user, tenant }) {
                     className="sm:shrink-0"
                   >
                     Record and deduct leave
+                  </Button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+
+          {activeTab === "reclassify-leave" ? (
+            <section className="space-y-6" aria-labelledby="override-reclassify-heading">
+              <div className="space-y-1">
+                <h2 id="override-reclassify-heading" className="text-lg font-semibold text-white">
+                  Correct past unpaid leave
+                </h2>
+                <p className="text-sm text-[#A3A3A3]">
+                  Change an approved past leave entry to paid leave. Both balances and the audit history are updated.
+                </p>
+              </div>
+              <form onSubmit={submitCorrection} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-white">
+                    Employee
+                    <select
+                      aria-label="Correction employee"
+                      value={correctionEmployeeId}
+                      onChange={(event) =>
+                        setCorrection({
+                          ...correction,
+                          employee_id: event.target.value,
+                          request_id: "",
+                          leave_type_id: "",
+                        })
+                      }
+                      className={selectClass}
+                    >
+                      {data.employees.map((item) => (
+                        <option key={item.employee_id} value={item.employee_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Field
+                    label="Leave date"
+                    type="date"
+                    required
+                    max={addLocalDays(today, -1)}
+                    value={correction.local_date}
+                    onChange={(value) =>
+                      setCorrection({
+                        ...correction,
+                        local_date: value,
+                        request_id: "",
+                        leave_type_id: "",
+                      })
+                    }
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-white">
+                    Approved unpaid leave
+                    <select
+                      aria-label="Leave to correct"
+                      required
+                      value={correction.request_id}
+                      onChange={(event) =>
+                        setCorrection({
+                          ...correction,
+                          request_id: event.target.value,
+                          leave_type_id: "",
+                        })
+                      }
+                      className={selectClass}
+                    >
+                      <option value="">Choose leave</option>
+                      {correctionRequests.map((item) => (
+                        <option key={item.request_id} value={item.request_id}>
+                          {date(item.start_date)} – {date(item.end_date)} ·{" "}
+                          {data["leave-types"].find((type) => type.leave_type_id === item.leave_type_id)?.name} ·{" "}
+                          {formatLeaveAmount(item.chargeable_amount)} credits
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold text-white">
+                    Paid leave type
+                    <select
+                      aria-label="New paid leave type"
+                      required
+                      value={correction.leave_type_id}
+                      onChange={(event) =>
+                        setCorrection({ ...correction, leave_type_id: event.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      <option value="">Choose paid leave</option>
+                      {correctionPaidTypes.map((item) => (
+                        <option key={item.leave_type_id} value={item.leave_type_id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {correctionError ? (
+                  <p role="alert" className="text-sm text-[#FCA5A5]">
+                    {correctionError}
+                  </p>
+                ) : null}
+                {correctionLoading ? (
+                  <p className="text-sm text-[#A3A3A3]">Finding approved unpaid leave…</p>
+                ) : null}
+                {correction.local_date &&
+                !correctionLoading &&
+                !correctionRequests.length &&
+                !correctionError ? (
+                  <p className="text-sm text-[#A3A3A3]">
+                    No approved unpaid leave found for this employee and date.
+                  </p>
+                ) : null}
+                <Field
+                  label="Correction reason"
+                  placeholder="Provide the reason for changing this leave to paid leave"
+                  required
+                  value={correction.reason}
+                  onChange={(value) => setCorrection({ ...correction, reason: value })}
+                />
+                <div className="flex flex-col gap-4 border-t border-[#262626] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5 text-sm">
+                    <p className="text-xs font-medium text-[#8C8C8C]">Balance preview</p>
+                    <p className="font-semibold text-white tabular-nums">
+                      Unpaid:{" "}
+                      {correctionSourceBalance && correctionRequest
+                        ? `${formatLeaveAmount(correctionSourceBalance.remaining)} → ${formatLeaveAmount(Number(correctionSourceBalance.remaining) + Number(correctionRequest.chargeable_amount))} ${correctionSourceBalance.unit}`
+                        : "Select leave"}
+                    </p>
+                    <p className="font-semibold text-white tabular-nums">
+                      Paid:{" "}
+                      {correctionPaidBalance && correctionRequest
+                        ? `${formatLeaveAmount(correctionPaidBalance.remaining)} → ${formatLeaveAmount(Number(correctionPaidBalance.remaining) - Number(correctionRequest.chargeable_amount))} ${correctionPaidBalance.unit}`
+                        : "Select a paid leave type"}
+                    </p>
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={
+                      correctionBusy ||
+                      !correctionRequest ||
+                      !correctionPaidBalance ||
+                      !correctionSourceBalance ||
+                      !correction.reason.trim()
+                    }
+                    className="sm:shrink-0"
+                  >
+                    {correctionBusy ? "Correcting…" : "Change to paid leave"}
                   </Button>
                 </div>
               </form>
