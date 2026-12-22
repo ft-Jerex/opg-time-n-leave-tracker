@@ -12508,10 +12508,10 @@ function OrganizationOverview({ data, onNavigate }) {
         <Metric value={auditState.total ?? "—"} label="Audit events" />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-12">
+      <div className="grid items-stretch gap-6 lg:grid-cols-12">
         <section
           aria-labelledby="org-active-employees-title"
-          className="flex min-w-0 flex-col space-y-3 lg:col-span-7"
+          className="flex h-full min-w-0 flex-col space-y-3 lg:col-span-7"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-baseline gap-2">
@@ -12533,7 +12533,7 @@ function OrganizationOverview({ data, onNavigate }) {
             </Button>
           </div>
           {activeEmployees.length ? (
-            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="flex-1 divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
               {activeEmployees.slice(0, 5).map((emp) => {
                 const departmentName = departmentsById.get(emp.department_id) || "Unassigned";
                 const jobTitle = jobsById.get(emp.job_id)?.title || "Role unassigned";
@@ -12570,7 +12570,7 @@ function OrganizationOverview({ data, onNavigate }) {
 
         <section
           aria-labelledby="org-job-profiles-title"
-          className="flex min-w-0 flex-col space-y-3 lg:col-span-5"
+          className="flex h-full min-w-0 flex-col space-y-3 lg:col-span-5"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-baseline gap-2">
@@ -12592,7 +12592,7 @@ function OrganizationOverview({ data, onNavigate }) {
             </Button>
           </div>
           {jobProfiles.length ? (
-            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="flex-1 divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
               {jobProfiles.slice(0, 5).map((job) => {
                 const departmentName = departmentsById.get(job.department_id) || "General";
                 const weeklyHours = Math.round(Number(job.standard_weekly_mins || 0) / 60);
@@ -12620,7 +12620,7 @@ function OrganizationOverview({ data, onNavigate }) {
               })}
             </div>
           ) : (
-            <div className="flex items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
+            <div className="flex flex-1 items-center justify-center rounded-[12px] border border-[#262626] bg-[#121212] px-4 py-10 text-sm text-[#8E8E8E]">
               No job profiles configured.
             </div>
           )}
@@ -12628,7 +12628,7 @@ function OrganizationOverview({ data, onNavigate }) {
 
         <section
           aria-labelledby="org-leave-requests-title"
-          className="flex min-w-0 flex-col space-y-3 lg:col-span-5"
+          className="flex h-full min-w-0 flex-col space-y-3 lg:col-span-5"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-baseline gap-2">
@@ -12650,7 +12650,7 @@ function OrganizationOverview({ data, onNavigate }) {
             </Button>
           </div>
           {leaveRequests.length ? (
-            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="flex-1 divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
               {leaveRequests.slice(0, 5).map((item) => {
                 const employeeName =
                   employeesById.get(item.employee_id)?.name || item.name || "Employee";
@@ -12691,7 +12691,7 @@ function OrganizationOverview({ data, onNavigate }) {
 
         <section
           aria-labelledby="org-audit-events-title"
-          className="flex min-w-0 flex-col space-y-3 lg:col-span-7"
+          className="flex h-full min-w-0 flex-col space-y-3 lg:col-span-7"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-baseline gap-2">
@@ -12717,7 +12717,7 @@ function OrganizationOverview({ data, onNavigate }) {
               Loading recent audit events…
             </div>
           ) : auditState.items.length ? (
-            <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+            <div className="flex-1 divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
               {auditState.items.map((item) => (
                 <div
                   key={item.event_id}
@@ -13093,7 +13093,7 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     <div className="workspace-dark relative min-h-screen bg-[#0A0A0A] text-white">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_40%_at_55%_-10%,rgba(255,255,255,0.035),transparent)]" />
       <aside
-        className={`glass-surface fixed inset-y-0 left-0 z-40 flex w-60 flex-col overflow-hidden rounded-r-[20px] border-r p-4 text-white transition-transform duration-200 ease-out lg:translate-x-0 ${mobile ? "translate-x-0" : "-translate-x-full"}`}
+        className={`glass-surface fixed inset-y-0 left-0 z-40 flex w-60 flex-col overflow-hidden rounded-r-[20px] border-r p-4 text-white transition-transform duration-200 ease-out lg:translate-x-0 lg:rounded-tr-none ${mobile ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="relative flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
