@@ -83,6 +83,8 @@ async function request<T>(
 async function download(path: string): Promise<{ blob: Blob; filename: string }> {
   const response = await fetch(`/api/v1${path}`, { credentials: "include" });
   if (!response.ok) {
+    if (response.status === 401)
+      window.dispatchEvent(new Event("tlt:unauthorized"));
     const payload = (await response.json().catch(() => null)) as ProblemDetails | null;
     throw new ApiError(response.status, payload);
   }

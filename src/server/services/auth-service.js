@@ -71,6 +71,35 @@ export const changePassword = async (actor, currentPassword, newPassword) => {
     }
   });
 };
+const DEFAULT_SESSION_EXPIRES_IN = "30d";
+const DEFAULT_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const sessionExpiresIn = () =>
+  process.env.JWT_EXPIRES_IN || DEFAULT_SESSION_EXPIRES_IN;
+
+const parseDurationMs = (value) => {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^(\d+)\s*(ms|s|m|h|d|w)$/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multipliers = {
+    ms: 1,
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+    w: 7 * 24 * 60 * 60 * 1000,
+  };
+  return amount * multipliers[unit];
+};
+
+export const sessionMaxAgeMs = () => {
+  const configured = Number(process.env.COOKIE_MAX_AGE_MS);
+  if (Number.isFinite(configured) && configured > 0) return configured;
+  return parseDurationMs(sessionExpiresIn()) || DEFAULT_SESSION_MAX_AGE_MS;
+};
+
 export const issueSession = (actor) =>
   jwt.sign(
     {
@@ -81,18 +110,20 @@ export const issueSession = (actor) =>
     },
     secret(),
     {
-    expiresIn: process.env.JWT_EXPIRES_IN || "8h",
-    issuer: "time-leave-tracker",
+      expiresIn: sessionExpiresIn(),
+      issuer: "time-leave-tracker",
     },
   );
 export const verifySession = (token) =>
   jwt.verify(token, secret(), { issuer: "time-leave-tracker" });
 export const issueCsrf = () => crypto.randomBytes(32).toString("hex");
 export const signCsrf = (value) =>
-  jwt.sign({ csrf: value }, csrfSecret(), { expiresIn: "8h" });
+  jwt.sign({ csrf: value }, csrfSecret(), {
+    expiresIn: process.env.CSRF_EXPIRES_IN || sessionExpiresIn(),
+  });
 export const verifyCsrf = (token, value) => {
   try {
-    return jwt.verify(token, csrfSecret()).csrf === value;
+    return Boolean(token && value && jwt.verify(token, csrfSecret()).csrf === value);
   } catch {
     return false;
   }

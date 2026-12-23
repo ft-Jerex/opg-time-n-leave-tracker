@@ -7232,13 +7232,18 @@ function InvitationAccept({ onLogin, passwordReset = false }) {
   );
 }
 
+const hasSessionCookieHint = () =>
+  document.cookie.split("; ").some((item) => item.startsWith("tlt_csrf="));
+
 function App() {
   const [user, setUser] = useState(null);
   const [hash, setHash] = useState(() => window.location.hash);
   const [checking, setChecking] = useState(true);
+  const [sessionError, setSessionError] = useState("");
   const [data, setData] = useState(emptyData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const lastSessionCheckRef = useRef(0);
   const refresh = useCallback(async ({ background = false } = {}) => {
     if (!user) return;
     if (user.actor_kind === "platform" && !user.active_tenant_id) {
@@ -7279,26 +7284,66 @@ function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+  const restoreSession = useCallback(async (attempt = 0) => {
+    setSessionError("");
+    try {
+      const account = await api.me();
+      localStorage.setItem("tlt_has_session", "1");
+      lastSessionCheckRef.current = Date.now();
+      setUser(account);
+      setChecking(false);
+    } catch (failure) {
+      if (failure?.status === 401) {
+        localStorage.removeItem("tlt_has_session");
+        setUser(null);
+        setChecking(false);
+        return;
+      }
+      if (attempt < 1) {
+        setTimeout(() => {
+          restoreSession(attempt + 1);
+        }, 600);
+        return;
+      }
+      // Preserve session state across transient network/serverless errors.
+      setSessionError(
+        failure?.message ||
+          "Unable to reach the server right now. Your session is still saved.",
+      );
+      setChecking(false);
+    }
+  }, []);
   useEffect(() => {
-    if (!localStorage.getItem("tlt_has_session")) {
+    if (!localStorage.getItem("tlt_has_session") && !hasSessionCookieHint()) {
       setChecking(false);
       return;
     }
-    api
-      .me()
-      .then(setUser)
-      .catch(() => {
-        localStorage.removeItem("tlt_has_session");
-        setUser(null);
-      })
-      .finally(() => setChecking(false));
-  }, []);
+    restoreSession(0);
+  }, [restoreSession]);
   useEffect(() => {
     if (user) refresh();
   }, [user, refresh]);
   useEffect(() => {
+    if (!user) return undefined;
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastSessionCheckRef.current < 6 * 60 * 60 * 1000) return;
+      api
+        .me()
+        .then((account) => {
+          lastSessionCheckRef.current = Date.now();
+          setUser(account);
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [user]);
+  useEffect(() => {
     const expired = () => {
       localStorage.removeItem("tlt_has_session");
+      setSessionError("");
       setUser(null);
       setData(emptyData);
     };
@@ -7310,6 +7355,7 @@ function App() {
       await api.logout();
     } finally {
       localStorage.removeItem("tlt_has_session");
+      setSessionError("");
       setUser(null);
       setData(emptyData);
       window.location.hash = "/login";
@@ -7331,6 +7377,45 @@ function App() {
   const isPasswordResetRoute = hash.startsWith("#/reset-password");
   const isForgotPasswordRoute = hash.startsWith("#/forgot-password");
   const isRegistrationRoute = hash.startsWith("#/register");
+  const isExplicitAuthRoute =
+    hash.startsWith("#/login") ||
+    isForgotPasswordRoute ||
+    isRegistrationRoute ||
+    isInvitationRoute ||
+    isPasswordResetRoute;
+  if (sessionError && !user && !isExplicitAuthRoute)
+    return (
+      <main className="grid min-h-dvh place-items-center bg-background px-4">
+        <div className="w-full max-w-md rounded-[12px] border border-[#262626] bg-[#141414] p-6 text-center shadow-xl">
+          <h1 className="text-lg font-semibold text-white">
+            Unable to reconnect
+          </h1>
+          <p className="mt-2 text-sm text-[#B3B3B3]">{sessionError}</p>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button
+              type="button"
+              onClick={() => {
+                setChecking(true);
+                restoreSession(0);
+              }}
+            >
+              Retry
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                localStorage.removeItem("tlt_has_session");
+                setSessionError("");
+                window.location.hash = "/login";
+              }}
+            >
+              Sign in again
+            </Button>
+          </div>
+        </div>
+      </main>
+    );
   const authRouteKey = isForgotPasswordRoute
     ? "forgot"
     : isRegistrationRoute

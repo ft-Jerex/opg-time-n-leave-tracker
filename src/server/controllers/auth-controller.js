@@ -8,32 +8,51 @@ import {
   issueSession,
   issueCsrf,
   signCsrf,
+  verifyCsrf,
+  sessionMaxAgeMs,
 } from "../services/auth-service.js";
 import { HttpError } from "../views/problem-view.js";
 import { clearLoginRateLimit } from "../middleware/login-rate-limit.js";
 import { registerTenant } from "../services/registration-service.js";
 import { effectiveCapabilities } from "../domain/role-capabilities.js";
 
-const maxAge = () =>
-  Number(process.env.COOKIE_MAX_AGE_MS || 8 * 60 * 60 * 1000);
-const cookieOptions = () => ({
-  httpOnly: true,
+const maxAge = () => sessionMaxAgeMs();
+const baseCookieOptions = () => ({
   sameSite: process.env.COOKIE_SAME_SITE || "lax",
   secure: process.env.COOKIE_SECURE === "true",
-  maxAge: maxAge(),
   path: "/",
+});
+const cookieOptions = () => ({
+  ...baseCookieOptions(),
+  httpOnly: true,
+  maxAge: maxAge(),
 });
 const csrfOptions = () => ({
+  ...baseCookieOptions(),
   httpOnly: false,
-  sameSite: process.env.COOKIE_SAME_SITE || "lax",
-  secure: process.env.COOKIE_SECURE === "true",
   maxAge: maxAge(),
-  path: "/",
 });
 
-const setAuthCookies = (res, actor) => {
-  const csrf = issueCsrf();
-  res.cookie("tlt_session", issueSession(actor), cookieOptions());
+const existingValidCsrf = (req) => {
+  const cookie = req.cookies?.tlt_csrf;
+  const signature = req.signedCookies?.tlt_csrf_signature;
+  return typeof cookie === "string" && cookie && verifyCsrf(signature, cookie)
+    ? cookie
+    : null;
+};
+
+const sessionActor = (actor) =>
+  actor?.actor_kind === "platform"
+    ? {
+        ...actor,
+        user_id: actor.platform_user_id || actor.user_id,
+        active_tenant_id: actor.active_tenant_id ?? actor.tenant_id ?? null,
+      }
+    : actor;
+
+const setAuthCookies = (res, actor, existingCsrf = null) => {
+  const csrf = existingCsrf || issueCsrf();
+  res.cookie("tlt_session", issueSession(sessionActor(actor)), cookieOptions());
   res.cookie("tlt_csrf", csrf, csrfOptions());
   res.cookie("tlt_csrf_signature", signCsrf(csrf), {
     ...cookieOptions(),
@@ -119,7 +138,7 @@ export const devLogin = async (req, res) => {
   return authPayload(actor, setAuthCookies(res, actor));
 };
 
-export const me = async (req) => {
+export const me = async (req, res) => {
   if (req.actor.actor_kind === "platform") {
     const result = await pool.query(
       `SELECT p.platform_user_id AS user_id, p.display_name, p.email, p.capabilities,
@@ -137,7 +156,7 @@ export const me = async (req) => {
     );
     if (!result.rowCount || result.rows[0].status !== "active")
       throw new HttpError(401, "Unauthenticated", "The session user no longer exists.");
-    return {
+    const refreshedActor = {
       ...result.rows[0],
       capabilities: req.actor.capabilities,
       actor_kind: "platform",
@@ -145,19 +164,25 @@ export const me = async (req) => {
       active_tenant_id: req.actor.tenant_id,
       tenant_id: req.actor.tenant_id,
       employee_id: req.actor.employee_id,
-      csrf_token: req.cookies?.tlt_csrf || null,
+      platform_user_id: result.rows[0].user_id,
+    };
+    const csrf = res ? setAuthCookies(res, refreshedActor, existingValidCsrf(req)) : req.cookies?.tlt_csrf || null;
+    return {
+      ...refreshedActor,
+      csrf_token: csrf,
     };
   }
   const result = await pool.query(
     "SELECT user_id, tenant_id, employee_id, display_name, email, capabilities, status FROM users WHERE tenant_id = $1 AND user_id = $2",
     [req.actor.tenant_id, req.actor.user_id],
   );
-  if (!result.rowCount)
+  if (!result.rowCount || result.rows[0].status !== "active")
     throw new HttpError(
       401,
       "Unauthenticated",
       "The session user no longer exists.",
     );
+  const csrf = res ? setAuthCookies(res, result.rows[0], existingValidCsrf(req)) : req.cookies?.tlt_csrf || null;
   return {
     ...result.rows[0],
     capabilities: effectiveCapabilities(result.rows[0].capabilities),
@@ -165,7 +190,7 @@ export const me = async (req) => {
     roles: req.actor.roles,
     memberships: req.actor.memberships,
     active_tenant_id: req.actor.tenant_id,
-    csrf_token: req.cookies?.tlt_csrf || null,
+    csrf_token: csrf,
   };
 };
 
@@ -201,20 +226,21 @@ export const context = async (req, res) => {
       ...(membership?.capabilities || []),
     ]),
   };
-  res.cookie("tlt_session", issueSession(actor), cookieOptions());
+  const csrf = setAuthCookies(res, actor, existingValidCsrf(req));
   return {
     ...actor,
     roles: membership
       ? [...new Set(["Platform Administrator", ...(membership.roles || []), "HR Manager"])]
       : ["Platform Administrator"],
     memberships: result.rows,
-    csrf_token: req.cookies?.tlt_csrf || null,
+    csrf_token: csrf,
   };
 };
 
 export const logout = async (_req, res) => {
-  res.clearCookie("tlt_session", { path: "/" });
-  res.clearCookie("tlt_csrf", { path: "/" });
-  res.clearCookie("tlt_csrf_signature", { path: "/" });
+  const opts = baseCookieOptions();
+  res.clearCookie("tlt_session", { ...opts, httpOnly: true });
+  res.clearCookie("tlt_csrf", { ...opts, httpOnly: false });
+  res.clearCookie("tlt_csrf_signature", { ...opts, httpOnly: true });
   return null;
 };

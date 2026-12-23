@@ -31,16 +31,28 @@ export const requireAuth = async (req, _res, next) => {
         "A database-backed authentication adapter is required.",
       ),
     );
-  try {
-    const { pool } = await import("../config/database.js");
-    const token = req.signedCookies?.tlt_session || req.cookies?.tlt_session;
-    if (!token)
-      throw new HttpError(
+  const token = req.signedCookies?.tlt_session || req.cookies?.tlt_session;
+  if (!token)
+    return next(
+      new HttpError(
         401,
         "Unauthenticated",
         "A valid session is required.",
-      );
+      ),
+    );
+  try {
     req.session = verifySession(token);
+  } catch {
+    return next(
+      new HttpError(
+        401,
+        "Unauthenticated",
+        "The session is invalid or expired.",
+      ),
+    );
+  }
+  try {
+    const { pool } = await import("../config/database.js");
     if (req.session.actor_kind === "platform") {
       const platformResult = await pool.query(
         `SELECT p.platform_user_id AS user_id, p.display_name, p.email, p.capabilities,
@@ -114,13 +126,15 @@ export const requireAuth = async (req, _res, next) => {
     };
     return next();
   } catch (error) {
+    // Only invalid tokens or inactive/missing accounts should return 401 and
+    // end the browser session. Transient database/pool timeouts return 503.
     return next(
-      error.status
+      error?.status
         ? error
         : new HttpError(
-            401,
-            "Unauthenticated",
-            "The session is invalid or expired.",
+            503,
+            "Service Unavailable",
+            "Unable to verify session right now. Please try again.",
           ),
     );
   }
