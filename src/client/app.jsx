@@ -32,6 +32,7 @@ import {
   PauseCircle,
   Pencil,
   PlayCircle,
+  Plug,
   RefreshCw,
   Save,
   ScrollText,
@@ -169,6 +170,7 @@ import {
   Policies,
   Audit,
   OrganizationOverview,
+  Integrations,
 } from "./pages/hr-admin-pages.jsx";
 import {
   Departments,
@@ -6534,7 +6536,7 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     : [
         { id: "workspace", label: "My workspace", items: [["dashboard", "Dashboard", LayoutDashboard], ["calendar", "Calendar", CalendarDays]] },
         ...(isManager || isHr ? [{ id: "team", label: "Team", items: [["team-dashboard", "Team dashboard", Activity], ["approvals", "Approvals", ClipboardCheck], ["whos-in", "Who’s in", UserCheck], ["team-calendar", "Team leave calendar", CalendarRange]] }] : []),
-        ...(isHr ? [{ id: "organization", label: "Organization", items: [["organization", "Overview", Building2], ["departments", "Departments", Network], ["jobs", "Jobs & policies", Briefcase], ["directory", "Directory", Users], ["policies", "Leave policies", FileCheck2], ["overrides", "Overrides", SlidersHorizontal], ["reports", "Reports", BarChart3], ["audit", "Audit", ShieldCheck]] }] : []),
+        ...(isHr ? [{ id: "organization", label: "Organization", items: [["organization", "Overview", Building2], ["departments", "Departments", Network], ["jobs", "Jobs & policies", Briefcase], ["directory", "Directory", Users], ["policies", "Leave policies", FileCheck2], ["overrides", "Overrides", SlidersHorizontal], ["reports", "Reports", BarChart3], ["integrations", "Integrations", Plug], ["audit", "Audit", ShieldCheck]] }] : []),
       ];
   const employee =
     data.employees.find((item) => item.employee_id === user.employee_id) ||
@@ -6685,6 +6687,7 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     );
   else if (page === "reports")
     content = <OrganizationReports data={data} tenant={{ ...tenant, departments: data.departments }} />;
+  else if (page === "integrations") content = <Integrations notify={notify} tenant={tenant} />;
   else if (page === "audit") content = <Audit data={data} notify={notify} />;
   else content = <Empty title="Page unavailable" detail="Choose a workspace page from the navigation." />;
   const mobilePageTitles = {
@@ -6701,6 +6704,7 @@ function Shell({ user, data, loading, error, refresh, logout, onContextChange })
     policies: "Leave policies",
     overrides: "Overrides",
     reports: "Reports",
+    integrations: "Integrations",
     audit: "Audit",
     profile: "Profile",
     "platform-overview": "Overview",

@@ -28,6 +28,7 @@ import { hrRoutes } from "./routes/hr-routes.js";
 import { organizationReportRoutes } from "./routes/organization-report-routes.js";
 import { auditRoutes } from "./routes/audit-routes.js";
 import { recruitmentTimeInRoutes } from "./routes/recruitment-time-in-routes.js";
+import { integrationRoutes } from "./routes/integration-routes.js";
 
 const transitionHandler = (resource, expected, nextStatus, action) =>
   workflowController(
@@ -74,6 +75,7 @@ export const createApp = () => {
   app.use(requestId);
   app.use("/api/v1/auth", authRoutes());
   recruitmentTimeInRoutes(app);
+  integrationRoutes(app);
   app.use("/api/v1", requireAuth, requireCsrf, tenantContext, ifMatchVersion);
 
   hrRoutes(app, requireCapability);

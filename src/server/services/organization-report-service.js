@@ -1,10 +1,24 @@
 import { pool } from "../config/database.js";
 import { HttpError } from "../views/problem-view.js";
 import { exportMonthlyTimesheet, monthDates } from "./monthly-timesheet-export.js";
+import { safeCsvCell } from "./report-utils.js";
 
 const presets = new Set(["payroll-timesheet", "organization-absenteeism", "overtime-by-department", "leave-taken", "leave-balance-liability"]);
 const todayInZone = (timezone) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
 const firstOfMonth = (value) => `${value.slice(0, 8)}01`;
+
+const reportColumns = (preset) => preset === "payroll-timesheet"
+  ? ["employee_number","employee_id","employee_name","department","job","manager","location","period_start","period_end","worked_mins","overtime_mins","approved_overtime_mins","paid_leave_units","unpaid_leave_units","total_leave_units","leave_units","attendance_statuses"]
+  : preset === "leave-taken"
+    ? ["employee_number","employee_name","company_name","role","manager","leave_type_name","payment_type","start_date","end_date","duration","partial_minutes","chargeable_amount","unit","reason","approved_by","submitted_at","decided_at"]
+    : null;
+
+const reportRowValue = (row, key, result) => key === "employee_name" ? row.name : key === "department" ? row.department_name : ["job", "role"].includes(key) ? row.job_title : key === "manager" ? row.manager_name : key === "location" ? row.location_name : key === "period_start" ? result.from : key === "period_end" ? result.to : row[key];
+
+export const formatOrganizationReportCsv = (preset, result) => {
+  const keys = reportColumns(preset) || ["employee_number", ...Object.keys(result.items[0] || {}).filter((key) => !["tenant_id", "employee_number"].includes(key))];
+  return [keys, ...result.items.map((row) => keys.map((key) => reportRowValue(row, key, result)))].map((row) => row.map(safeCsvCell).join(",")).join("\n");
+};
 
 const pageOptions = (query) => {
   const page = Math.max(1, Number(query.page || 1));
@@ -36,9 +50,7 @@ const baseFilters = (req, from, to, { includeDateRange = true } = {}) => {
   return { params, where, leaveType };
 };
 
-export const generateMonthlyTimesheet = async (req) => {
-  const dates = monthDates(req.query?.month);
-  if (!dates) throw new HttpError(422, "Invalid Month", "month must use the YYYY-MM format.");
+export const queryMonthlyTimesheetRows = async (req, dates) => {
   const { params, where } = baseFilters(req, dates[0], dates[dates.length - 1]);
   const result = await pool.query(
     `WITH days AS (
@@ -68,7 +80,14 @@ export const generateMonthlyTimesheet = async (req) => {
      ORDER BY s.employee_number ASC,s.employee_id ASC`,
     params,
   );
-  return { month: req.query.month, dates, rows: result.rows, workbook: exportMonthlyTimesheet({ rows: result.rows, dates }) };
+  return result.rows;
+};
+
+export const generateMonthlyTimesheet = async (req) => {
+  const dates = monthDates(req.query?.month);
+  if (!dates) throw new HttpError(422, "Invalid Month", "month must use the YYYY-MM format.");
+  const rows = await queryMonthlyTimesheetRows(req, dates);
+  return { month: req.query.month, dates, rows, workbook: exportMonthlyTimesheet({ rows, dates }) };
 };
 
 const payroll = async (req, info, all) => {

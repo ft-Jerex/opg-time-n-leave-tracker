@@ -1,6 +1,7 @@
 import express from "express";
 import { send } from "../controllers/resource-controller.js";
 import * as service from "../services/hr-service.js";
+import * as integrationKeyService from "../services/integration-key-service.js";
 
 export const hrRoutes = (app, requireCapability) => {
   const router = express.Router();
@@ -14,5 +15,8 @@ export const hrRoutes = (app, requireCapability) => {
   router.post("/leave-requests/:request_id/reclassify", requireCapability("leave:override"), send(service.reclassifyApprovedLeave));
   router.post("/attendance-overrides", requireCapability("attendance:override"), send(service.createAttendanceOverride, 201));
   router.post("/attendance-sessions/clock-out", requireCapability("attendance:override"), send(service.clockOutEmployee));
+  router.get("/integrations/api-keys", requireCapability("users:write"), send(integrationKeyService.listApiKeys));
+  router.post("/integrations/api-keys", requireCapability("users:write"), send(integrationKeyService.createApiKey, 201));
+  router.post("/integrations/api-keys/:api_key_id/revoke", requireCapability("users:write"), send(integrationKeyService.revokeApiKey));
   app.use("/api/v1/hr", router);
 };

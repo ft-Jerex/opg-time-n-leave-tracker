@@ -1,10 +1,11 @@
 export class HttpError extends Error {
-  constructor(status, title, detail, type = "about:blank") {
+  constructor(status, title, detail, type = "about:blank", extensions = null) {
     super(detail);
     this.status = status;
     this.title = title;
     this.detail = detail;
     this.type = type;
+    this.extensions = extensions;
   }
 }
 
@@ -43,6 +44,9 @@ export const problem = (error, req, res, next) => {
     .status(status)
     .type("application/problem+json")
     .json({
+      ...(error?.extensions && typeof error.extensions === "object"
+        ? error.extensions
+        : {}),
       type: error?.type || "about:blank",
       title,
       status,

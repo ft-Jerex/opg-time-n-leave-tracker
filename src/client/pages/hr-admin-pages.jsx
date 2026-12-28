@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Filter,
+  KeyRound,
   MoreHorizontal,
+  Plus,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
@@ -3815,6 +3819,858 @@ function OrganizationOverview({ data, onNavigate }) {
   );
 }
 
+function Integrations({ notify, tenant }) {
+  const [keys, setKeys] = useState([]);
+  const [availableScopes, setAvailableScopes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [keyName, setKeyName] = useState("");
+  const [selectedScopes, setSelectedScopes] = useState([
+    "employees:read",
+    "attendance:read",
+    "attendance:clock",
+    "leave:read",
+  ]);
+  const [expiresInDays, setExpiresInDays] = useState("");
+  const [createdSecret, setCreatedSecret] = useState(null);
+  const [copiedId, setCopiedId] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState(null);
+  const [revoking, setRevoking] = useState(false);
+  const [endpointTab, setEndpointTab] = useState("all");
+  const endpointTabRefs = useRef({});
+
+  const loadKeys = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api.integrationApiKeys();
+      setKeys(result.items || []);
+      setAvailableScopes(result.available_scopes || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
+
+  const toggleScope = (scopeId) => {
+    setSelectedScopes((current) =>
+      current.includes(scopeId)
+        ? current.filter((item) => item !== scopeId)
+        : [...current, scopeId],
+    );
+  };
+
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    if (!keyName.trim() || !selectedScopes.length) return;
+    setCreating(true);
+    try {
+      const result = await api.createIntegrationApiKey({
+        name: keyName.trim(),
+        scopes: selectedScopes,
+        expires_in_days: expiresInDays ? Number(expiresInDays) : null,
+      });
+      setCreatedSecret(result);
+      setCopiedId("");
+      setCreateOpen(false);
+      setKeyName("");
+      setExpiresInDays("");
+      setSelectedScopes([
+        "employees:read",
+        "attendance:read",
+        "attendance:clock",
+        "leave:read",
+      ]);
+      notify("Integration API key created.");
+      await loadKeys();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRevoke = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    try {
+      await api.revokeIntegrationApiKey(revokeTarget.api_key_id);
+      notify(`Revoked API key "${revokeTarget.name}".`);
+      setRevokeTarget(null);
+      await loadKeys();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setRevoking(false);
+    }
+  };
+
+  const copyText = async (text, id, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      notify(`${label} copied to clipboard.`);
+      setTimeout(() => {
+        setCopiedId((current) => (current === id ? "" : current));
+      }, 2500);
+    } catch {
+      notify("Select and copy the value manually.", "error");
+    }
+  };
+
+  const baseOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://your-tracker-domain";
+  const integrationBase = `${baseOrigin}/api/v1/integrations/v1`;
+  const selectClass =
+    "glass-select mt-2 h-10 w-full rounded-[8px] border border-[#2E2E2E] bg-[#161616] px-3 text-sm font-medium text-white outline-none transition-colors hover:border-[#454545] focus:border-accent focus:ring-2 focus:ring-accent/30";
+
+  const endpointGroups = [
+    {
+      id: "clock",
+      label: "Clock-In & Out",
+      scope: "attendance:clock",
+      summary: "Live punch status and idempotent server-time clock-in / clock-out.",
+      items: [
+        {
+          method: "GET",
+          path: "/attendance/status",
+          title: "Live clock status",
+          desc: "Check whether an employee is currently clocked in and inspect today's worked summary.",
+          params: ["employee_id | employee_number | email (optional)"],
+          formats: ["JSON"],
+        },
+        {
+          method: "POST",
+          path: "/attendance/clock-in",
+          title: "Clock in employee",
+          desc: "Start an open attendance session using authoritative server time (source: external_api).",
+          params: ["Body: email | employee_number | employee_id", "Header: Idempotency-Key"],
+          formats: ["JSON"],
+        },
+        {
+          method: "POST",
+          path: "/attendance/clock-out",
+          title: "Clock out employee",
+          desc: "Close the open session and recalculate the employee's daily attendance summary.",
+          params: ["Body: email | employee_number | employee_id", "Header: Idempotency-Key"],
+          formats: ["JSON"],
+        },
+      ],
+    },
+    {
+      id: "attendance",
+      label: "Attendance Sheets & Reports",
+      scope: "attendance:read",
+      summary: "Organization attendance sheets, raw punch logs, daily summaries, and payroll totals.",
+      items: [
+        {
+          method: "GET",
+          path: "/attendance/timesheet",
+          title: "Monthly attendance sheet",
+          desc: "Per-employee daily worked minutes matrix and monthly totals for an entire organization.",
+          params: ["month=YYYY-MM", "department_id", "status=active"],
+          formats: ["JSON", ".csv", ".xls"],
+        },
+        {
+          method: "GET",
+          path: "/attendance/sessions",
+          title: "Raw punch logs",
+          desc: "Individual clock-in and clock-out timestamps, durations, and punch sources.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD", "status=open|closed"],
+          formats: ["JSON"],
+        },
+        {
+          method: "GET",
+          path: "/attendance/summaries",
+          title: "Daily timesheet summaries",
+          desc: "Evaluated daily worked, scheduled, and overtime minutes with exception statuses.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD", "department_id"],
+          formats: ["JSON"],
+        },
+        {
+          method: "GET",
+          path: "/reports/payroll-timesheet",
+          title: "Payroll preparation report",
+          desc: "Period totals combining worked minutes, approved overtime, and paid/unpaid leave.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD", "department_id"],
+          formats: ["JSON", ".csv"],
+        },
+        {
+          method: "GET",
+          path: "/reports/organization-absenteeism",
+          title: "Organization absenteeism report",
+          desc: "Counts of absent days, leave days, and incomplete punches per employee.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD"],
+          formats: ["JSON", ".csv"],
+        },
+        {
+          method: "GET",
+          path: "/reports/overtime-by-department",
+          title: "Overtime by department",
+          desc: "Department-level overtime, approved overtime requests, and limit exceptions.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD"],
+          formats: ["JSON", ".csv"],
+        },
+      ],
+    },
+    {
+      id: "leave",
+      label: "Leave Reports & Balances",
+      scope: "leave:read",
+      summary: "Approved leave reports, current leave balances, and leave schedules.",
+      items: [
+        {
+          method: "GET",
+          path: "/reports/leave-taken",
+          title: "Approved leave report",
+          desc: "Detailed approved leave records including paid/unpaid type, dates, duration, and approver.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD", "leave_type_id"],
+          formats: ["JSON", ".csv"],
+        },
+        {
+          method: "GET",
+          path: "/reports/leave-balance-liability",
+          title: "Leave balance liability",
+          desc: "Organization-wide remaining leave balances and valuation snapshot.",
+          params: ["department_id", "employee_id"],
+          formats: ["JSON", ".csv"],
+        },
+        {
+          method: "GET",
+          path: "/leave/balances",
+          title: "Employee leave balances",
+          desc: "Current accrued, used, pending, and available leave credits per employee.",
+          params: ["employee_id | employee_number | email", "leave_type_id"],
+          formats: ["JSON"],
+        },
+        {
+          method: "GET",
+          path: "/leave/requests",
+          title: "Leave schedule feed",
+          desc: "Filterable leave requests for syncing team calendars on external websites.",
+          params: ["from=YYYY-MM-DD", "to=YYYY-MM-DD", "status=approved"],
+          formats: ["JSON"],
+        },
+      ],
+    },
+    {
+      id: "organization",
+      label: "Organization & Employees",
+      scope: "employees:read",
+      summary: "Verify tenant metadata and resolve employees across external systems.",
+      items: [
+        {
+          method: "GET",
+          path: "/organization",
+          title: "Organization metadata",
+          desc: "Confirm connection, organization name, IANA timezone, currency, and local date.",
+          params: [],
+          formats: ["JSON"],
+        },
+        {
+          method: "GET",
+          path: "/employees",
+          title: "Employee directory lookup",
+          desc: "List active or inactive employees and match by ID, employee number, or email.",
+          params: ["status=active", "employee_number", "email", "q"],
+          formats: ["JSON"],
+        },
+      ],
+    },
+  ];
+
+  const endpointTabs = [
+    { id: "all", label: "All endpoints" },
+    ...endpointGroups.map(({ id, label }) => ({ id, label })),
+  ];
+
+  const visibleEndpointGroups =
+    endpointTab === "all"
+      ? endpointGroups
+      : endpointGroups.filter((group) => group.id === endpointTab);
+
+  const handleEndpointTabKeyDown = (event) => {
+    const keysOrder = endpointTabs.map((item) => item.id);
+    const index = keysOrder.indexOf(endpointTab);
+    if (index < 0) return;
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % keysOrder.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + keysOrder.length) % keysOrder.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = keysOrder.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextId = keysOrder[nextIndex];
+    setEndpointTab(nextId);
+    const target = endpointTabRefs.current[nextId];
+    if (target) {
+      target.focus();
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-8 sm:pb-0">
+      <Header
+        title="API integrations"
+        detail={`Manage server-to-server API keys for ${tenant?.name || "this organization"} to connect external portals, attendance sheets, clock punches, and leave reports.`}
+        action={
+          <Button type="button" onClick={() => setCreateOpen(true)} className="w-full sm:w-auto">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create API key
+          </Button>
+        }
+      />
+
+      <aside
+        aria-label="Integration security guidance"
+        className="rounded-[12px] border border-[#262626] bg-[#121212] p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl space-y-1">
+            <p className="text-sm font-semibold text-white">Server-to-server authentication only</p>
+            <p className="text-xs leading-relaxed text-[#A3A3A3]">
+              Send requests from your external system&apos;s backend or edge function. Never expose API keys in browser JavaScript or public environment variables.
+            </p>
+          </div>
+          <div className="grid gap-2 text-xs sm:grid-cols-2 lg:shrink-0">
+            <div className="rounded-[8px] border border-[#262626] bg-[#161616] px-3 py-2">
+              <p className="text-[11px] font-medium text-[#8E8E8E]">Auth Header</p>
+              <code className="mt-0.5 block font-mono text-white">Authorization: Bearer &lt;key&gt;</code>
+            </div>
+            <div className="rounded-[8px] border border-[#262626] bg-[#161616] px-3 py-2">
+              <p className="text-[11px] font-medium text-[#8E8E8E]">Safe Punch Retries</p>
+              <code className="mt-0.5 block font-mono text-white">Idempotency-Key: &lt;uuid&gt;</code>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <section aria-labelledby="api-keys-heading" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="api-keys-heading" className="text-base font-semibold text-white">
+            Organization API keys
+          </h2>
+          <span className="text-xs text-[#A3A3A3] tabular-nums">
+            {formatCount(keys.filter((item) => item.status === "active").length, "active key", "active keys")}
+          </span>
+        </div>
+
+        {loading ? (
+          <Loading />
+        ) : error ? (
+          <ErrorState message={error} retry={loadKeys} />
+        ) : keys.length ? (
+          <div className="divide-y divide-[#1F1F1F] rounded-[12px] border border-[#262626] bg-[#121212]">
+            {keys.map((item) => (
+              <div
+                key={item.api_key_id}
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <KeyRound className="h-4 w-4 shrink-0 text-[#A3A3A3]" aria-hidden="true" />
+                    <p className="truncate text-sm font-semibold text-white">{item.name}</p>
+                    <code className="rounded border border-[#2E2E2E] bg-[#161616] px-2 py-0.5 font-mono text-xs text-[#D4D4D4]">
+                      {item.key_prefix}…
+                    </code>
+                    <Status value={item.status} minimal />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {item.scopes.map((scope) => (
+                      <span
+                        key={scope}
+                        className="rounded-[6px] border border-[#262626] bg-[#161616] px-2 py-0.5 font-mono text-[11px] text-[#D4D4D4]"
+                      >
+                        {scope}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-xs text-[#8E8E8E] tabular-nums">
+                    Created {dateTime(item.created_at)}
+                    {item.last_used_at ? ` · Last used ${dateTime(item.last_used_at)}` : " · Never used"}
+                    {item.expires_at ? ` · Expires ${date(item.expires_at.slice(0, 10))}` : " · No expiration"}
+                  </p>
+                </div>
+                {item.status === "active" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRevokeTarget(item)}
+                    className="shrink-0 self-start sm:self-center"
+                  >
+                    Revoke
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No integration API keys yet"
+            detail="Create an API key to let your external system read attendance sheets, leave reports, and send clock-in/out punches."
+          />
+        )}
+      </section>
+
+      <section aria-labelledby="api-endpoints-heading" className="space-y-4">
+        <div className="flex flex-col gap-3 rounded-[12px] border border-[#262626] bg-[#121212] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h2 id="api-endpoints-heading" className="text-base font-semibold text-white">
+              API endpoint reference
+            </h2>
+            <p className="break-all font-mono text-xs text-[#D4D4D4]">
+              <span className="mr-1.5 font-sans font-medium text-[#8E8E8E]">Base URL:</span>
+              {integrationBase}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Copy integration base URL"
+            onClick={() => copyText(integrationBase, "base-url", "Base URL")}
+            className="shrink-0 self-start sm:self-center"
+          >
+            {copiedId === "base-url" ? (
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {copiedId === "base-url" ? "Copied" : "Copy base URL"}
+          </Button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Endpoint categories"
+          onKeyDown={handleEndpointTabKeyDown}
+          className="flex flex-nowrap items-center gap-4 overflow-x-auto border-b border-[#262626] sm:gap-6"
+        >
+          {endpointTabs.map((tabItem) => {
+            const selected = endpointTab === tabItem.id;
+            return (
+              <button
+                key={tabItem.id}
+                ref={(node) => {
+                  endpointTabRefs.current[tabItem.id] = node;
+                }}
+                id={`endpoint-tab-${tabItem.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => {
+                  setEndpointTab(tabItem.id);
+                  endpointTabRefs.current[tabItem.id]?.scrollIntoView({
+                    block: "nearest",
+                    inline: "nearest",
+                  });
+                }}
+                className={`relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-0.5 pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  selected
+                    ? "border-accent text-white"
+                    : "border-transparent text-[#A3A3A3] hover:text-white"
+                }`}
+              >
+                {tabItem.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          aria-labelledby={`endpoint-tab-${endpointTab}`}
+          className="space-y-4"
+        >
+          {visibleEndpointGroups.map((group) => (
+            <div
+              key={group.id}
+              className="overflow-hidden rounded-[12px] border border-[#262626] bg-[#121212]"
+            >
+              <div className="flex flex-col gap-2 border-b border-[#222222] bg-[#151515] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-white">{group.label}</h3>
+                  <p className="mt-0.5 text-xs text-[#A3A3A3]">{group.summary}</p>
+                </div>
+                <span className="inline-flex shrink-0 self-start rounded-[6px] border border-[#2E2E2E] bg-[#1C1C1C] px-2.5 py-1 font-mono text-[11px] font-medium text-[#E5E5E5] sm:self-center">
+                  Scope: {group.scope}
+                </span>
+              </div>
+
+              <div className="divide-y divide-[#1F1F1F]">
+                {group.items.map((endpoint) => {
+                  const copyKey = `${endpoint.method}:${endpoint.path}`;
+                  const fullEndpointUrl = `${integrationBase}${endpoint.path}`;
+                  const isPost = endpoint.method === "POST";
+                  return (
+                    <div
+                      key={copyKey}
+                      className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.015] sm:flex-row sm:items-start sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span
+                            className={`inline-flex w-14 shrink-0 items-center justify-center rounded-[6px] border px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide ${
+                              isPost
+                                ? "border-[#3B5B8C] bg-[#142033] text-[#93C5FD]"
+                                : "border-[#2D5A43] bg-[#10241A] text-[#86EFAC]"
+                            }`}
+                          >
+                            {endpoint.method}
+                          </span>
+                          <code className="break-all font-mono text-xs font-semibold text-white sm:text-[13px]">
+                            {endpoint.path}
+                          </code>
+                          <span className="text-xs font-medium text-[#A3A3A3]">
+                            — {endpoint.title}
+                          </span>
+                        </div>
+
+                        <p className="text-xs leading-relaxed text-[#A3A3A3] sm:pl-[4.125rem]">
+                          {endpoint.desc}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 sm:pl-[4.125rem]">
+                          {endpoint.formats.map((fmt) => (
+                            <span
+                              key={fmt}
+                              className="rounded-[5px] border border-[#2E2E2E] bg-[#181818] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#D4D4D4]"
+                            >
+                              {fmt}
+                            </span>
+                          ))}
+                          {endpoint.params.map((param) => (
+                            <span
+                              key={param}
+                              className="rounded-[5px] border border-[#242424] bg-[#141414] px-2 py-0.5 font-mono text-[11px] text-[#9E9E9E]"
+                            >
+                              {param}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Copy ${endpoint.method} ${endpoint.path} URL`}
+                        onClick={() =>
+                          copyText(
+                            fullEndpointUrl,
+                            copyKey,
+                            `${endpoint.method} ${endpoint.path}`,
+                          )
+                        }
+                        className="h-8 shrink-0 self-start text-xs text-[#A3A3A3] hover:text-white sm:self-center"
+                      >
+                        {copiedId === copyKey ? (
+                          <Check className="h-3.5 w-3.5 text-[#86EFAC]" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {copiedId === copyKey ? "Copied" : "Copy URL"}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {createOpen ? (
+        <Modal
+          title="Create integration API key"
+          subtitle="Generate a scoped Bearer token bound strictly to this organization."
+          close={() => setCreateOpen(false)}
+          maxWidth="max-w-2xl"
+        >
+          <form onSubmit={handleCreate} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <Field
+                  label="Key label"
+                  placeholder="e.g. Company Intranet & Payroll Sync"
+                  required
+                  autoFocus
+                  compact
+                  value={keyName}
+                  onChange={setKeyName}
+                />
+              </div>
+
+              <label className="block text-xs font-semibold text-white">
+                Expiration
+                <select
+                  aria-label="API key expiration"
+                  value={expiresInDays}
+                  onChange={(event) => setExpiresInDays(event.target.value)}
+                  className={`${selectClass} mt-1.5 h-10 text-xs sm:text-sm`}
+                >
+                  <option value="">No expiration</option>
+                  <option value="30">30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="180">180 days</option>
+                  <option value="365">1 year</option>
+                </select>
+              </label>
+            </div>
+
+            <fieldset className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <legend className="text-xs font-semibold uppercase tracking-wide text-[#A3A3A3]">
+                  Allowed scopes ({selectedScopes.length} selected)
+                </legend>
+                <div className="flex items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedScopes([
+                        "employees:read",
+                        "attendance:read",
+                        "attendance:clock",
+                        "leave:read",
+                      ])
+                    }
+                    className="font-medium text-[#D4D4D4] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScopes([])}
+                    className="font-medium text-[#8E8E8E] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[#1F1F1F] border-y border-[#262626]">
+                {(availableScopes.length
+                  ? availableScopes
+                  : [
+                      {
+                        id: "employees:read",
+                        label: "Read employees & organization",
+                        description: "Match employees and read organization metadata.",
+                      },
+                      {
+                        id: "attendance:read",
+                        label: "Read attendance sheets & reports",
+                        description: "Read monthly sheets, sessions, summaries, and payroll reports.",
+                      },
+                      {
+                        id: "attendance:clock",
+                        label: "Clock in & clock out",
+                        description: "Read live clock status and perform server-time punches.",
+                      },
+                      {
+                        id: "leave:read",
+                        label: "Read leave reports & balances",
+                        description: "Read leave-taken reports, liability, and balances.",
+                      },
+                    ]
+                ).map((scope) => {
+                  const checked = selectedScopes.includes(scope.id);
+                  return (
+                    <label
+                      key={scope.id}
+                      className="flex cursor-pointer items-start gap-3 py-3 transition-colors hover:bg-white/[0.02]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleScope(scope.id)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#454545] bg-[#0A0A0A] accent-white"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-white">
+                            {scope.label}
+                          </span>
+                          <code className="rounded bg-[#181818] px-1.5 py-0.5 font-mono text-[11px] text-[#D4D4D4]">
+                            {scope.id}
+                          </code>
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-[#A3A3A3]">
+                          {scope.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="flex flex-col-reverse gap-2.5 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[#8E8E8E]">
+                The secret token is shown once immediately after creation.
+              </p>
+              <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
+                <ModalCancelButton onClick={() => setCreateOpen(false)} />
+                <Button
+                  type="submit"
+                  disabled={creating || !keyName.trim() || !selectedScopes.length}
+                  className="h-10 w-full sm:w-auto"
+                >
+                  {creating ? "Generating…" : "Generate API key"}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+
+      {createdSecret ? (
+        <Modal
+          title="Save your integration API key"
+          subtitle="Copy and store this Bearer token on your external server now. It cannot be viewed again."
+          close={() => setCreatedSecret(null)}
+          maxWidth="max-w-2xl"
+        >
+          <div className="space-y-4">
+            <div className="rounded-[10px] border border-[#2E2E2E] bg-[#161616] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E8E]">
+                    Secret Bearer Token
+                  </p>
+                  <p className="mt-1 break-all font-mono text-xs text-white select-all sm:text-[13px]">
+                    {createdSecret.api_key}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label="Copy secret API key"
+                  onClick={() => copyText(createdSecret.api_key, "secret-token", "API key")}
+                  className="h-9 shrink-0 self-start sm:self-center"
+                >
+                  {copiedId === "secret-token" ? (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {copiedId === "secret-token" ? "Copied" : "Copy key"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-2.5 rounded-[10px] border border-[#262626] bg-[#121212] p-3.5 text-xs sm:grid-cols-3">
+              <div>
+                <p className="text-[#8E8E8E]">Label</p>
+                <p className="mt-0.5 truncate font-semibold text-white">
+                  {createdSecret.key?.name}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#8E8E8E]">Expiration</p>
+                <p className="mt-0.5 font-semibold text-white">
+                  {createdSecret.key?.expires_at
+                    ? date(createdSecret.key.expires_at.slice(0, 10))
+                    : "No expiration"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#8E8E8E]">Scopes</p>
+                <p className="mt-0.5 truncate font-mono text-[#D4D4D4]">
+                  {(createdSecret.key?.scopes || []).join(", ")}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-[10px] border border-[#262626] bg-[#121212] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-white">Quick test (server-side)</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Copy curl test command"
+                  onClick={() =>
+                    copyText(
+                      `curl -H "Authorization: Bearer ${createdSecret.api_key}" "${integrationBase}/attendance/timesheet?month=${new Date().toISOString().slice(0, 7)}"`,
+                      "secret-curl",
+                      "Test command",
+                    )
+                  }
+                  className="h-7 px-2 text-xs text-[#A3A3A3] hover:text-white"
+                >
+                  {copiedId === "secret-curl" ? (
+                    <Check className="h-3.5 w-3.5 text-[#86EFAC]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {copiedId === "secret-curl" ? "Copied" : "Copy command"}
+                </Button>
+              </div>
+              <pre className="mt-2 overflow-x-auto rounded bg-[#0D0D0D] p-3 font-mono text-[11px] leading-relaxed text-[#D4D4D4]">
+{`curl -H "Authorization: Bearer ${createdSecret.api_key}" \\
+  "${integrationBase}/attendance/timesheet?month=${new Date().toISOString().slice(0, 7)}"`}
+              </pre>
+            </div>
+
+            <div className="flex justify-end border-t border-white/10 pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-10 w-full sm:w-auto sm:min-w-[120px]"
+                onClick={() => setCreatedSecret(null)}
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {revokeTarget ? (
+        <Modal
+          title="Revoke API key?"
+          subtitle={`Any external system using "${revokeTarget.name}" will immediately receive 401 Unauthorized.`}
+          close={() => setRevokeTarget(null)}
+          maxWidth="max-w-md"
+        >
+          <div className="space-y-4">
+            <DetailList
+              items={[
+                { label: "Key label", value: revokeTarget.name },
+                { label: "Prefix", value: `${revokeTarget.key_prefix}…` },
+                { label: "Scopes", value: (revokeTarget.scopes || []).join(", "), stack: true },
+              ]}
+            />
+            <div className="flex flex-col-reverse gap-2.5 border-t border-white/10 pt-4 sm:flex-row sm:justify-end">
+              <ModalCancelButton onClick={() => setRevokeTarget(null)} />
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={revoking}
+                onClick={handleRevoke}
+                className="h-10 w-full sm:w-auto"
+              >
+                {revoking ? "Revoking…" : "Revoke key"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
 export {
   Overrides,
   OrganizationReports,
@@ -3822,4 +4678,5 @@ export {
   Policies,
   Audit,
   OrganizationOverview,
+  Integrations,
 };

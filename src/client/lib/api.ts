@@ -185,6 +185,43 @@ export const api = {
     request<Record<string, unknown>>(`/hr/leave-requests/${requestId}/reclassify`, {
       method: "POST", body, headers: { "if-match": String(version) },
     }),
+  integrationApiKeys: () =>
+    request<{
+      items: Array<{
+        api_key_id: string;
+        tenant_id: string;
+        name: string;
+        key_prefix: string;
+        scopes: string[];
+        created_by_user_id: string;
+        created_by_name: string | null;
+        expires_at: string | null;
+        revoked_at: string | null;
+        last_used_at: string | null;
+        created_at: string;
+        status: "active" | "revoked" | "expired";
+      }>;
+      available_scopes: Array<{ id: string; label: string; description: string }>;
+    }>("/hr/integrations/api-keys"),
+  createIntegrationApiKey: (body: { name: string; scopes: string[]; expires_in_days?: number | null }) =>
+    request<{
+      api_key: string;
+      key: {
+        api_key_id: string;
+        tenant_id: string;
+        name: string;
+        key_prefix: string;
+        scopes: string[];
+        expires_at: string | null;
+        created_at: string;
+        status: string;
+      };
+    }>("/hr/integrations/api-keys", { method: "POST", body }),
+  revokeIntegrationApiKey: (apiKeyId: string) =>
+    request<Record<string, unknown>>(`/hr/integrations/api-keys/${apiKeyId}/revoke`, {
+      method: "POST",
+      body: {},
+    }),
   myJobProfile: () => request<Record<string, unknown>>("/hr/my-job-profile"),
   myLeaveOptions: () => request<LeaveOption[]>("/hr/my-leave-options"),
   report: (preset: string, query: Record<string, string | number> = {}) =>
