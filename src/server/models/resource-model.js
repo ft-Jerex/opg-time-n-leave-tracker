@@ -186,8 +186,20 @@ const listFilters = async (client, resource, table, query, initialValues, option
     }
   }
   for (const [key, operator] of [["from", ">="], ["to", "<="]]) {
-    const column = resource === "attendance-summaries" || resource === "attendance-sessions" ? "local_date" : resource === "leave-requests" ? (key === "from" ? "end_date" : "start_date") : "local_date";
-    if (query[key] && await hasColumn(client, table, column)) add(`${quote(column)} ${operator} $VALUE`, query[key]);
+    if (!query[key]) continue;
+    if (resource === "attendance-sessions") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(query[key]))) {
+        throw new HttpError(422, "Invalid Request", `${key} must use YYYY-MM-DD format.`);
+      }
+      if (key === "from") {
+        add(`"clock_in_at" >= ($VALUE::date AT TIME ZONE (SELECT timezone FROM tenants WHERE tenant_id = $1))`, String(query[key]));
+      } else {
+        add(`"clock_in_at" < (($VALUE::date + 1)::date AT TIME ZONE (SELECT timezone FROM tenants WHERE tenant_id = $1))`, String(query[key]));
+      }
+      continue;
+    }
+    const column = resource === "attendance-summaries" ? "local_date" : resource === "leave-requests" ? (key === "from" ? "end_date" : "start_date") : "local_date";
+    if (await hasColumn(client, table, column)) add(`${quote(column)} ${operator} $VALUE`, query[key]);
   }
   return { where, values };
 };

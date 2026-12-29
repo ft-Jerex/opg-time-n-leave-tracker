@@ -19,7 +19,13 @@ test("team calendar includes denied requests without adding them to dashboard co
 
   const calendar = await manager.get("/api/v1/team/calendar");
   assert.equal(calendar.status, 200);
-  assert.ok(calendar.body.some((row) => row.request_id === "leave-jamie-rejected" && row.status === "rejected"));
+  const rejectedRow = calendar.body.find(
+    (row) => row.request_id === "leave-jamie-rejected" && row.status === "rejected",
+  );
+  assert.ok(rejectedRow);
+  assert.ok("partial_day" in rejectedRow);
+  assert.ok("chargeable_amount" in rejectedRow);
+  assert.ok("standard_daily_mins" in rejectedRow);
 
   const dashboard = await manager.get("/api/v1/team/dashboard");
   assert.equal(dashboard.status, 200);

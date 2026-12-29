@@ -42,7 +42,21 @@ export const teamAlerts = async (req) => {
 
 export const teamCalendar = async (req) => {
   const { clause, values } = scope(req);
-  const result = await pool.query(`SELECT l.request_id,l.employee_id,e.name,l.leave_type_id,l.start_date,l.end_date,l.status,l.reason FROM leave_requests l JOIN employees e ON e.tenant_id=l.tenant_id AND e.employee_id=l.employee_id WHERE l.tenant_id=$1 AND ${clause} AND l.status IN ('approved','pending','rejected') ORDER BY l.start_date,e.name`, [req.tenantId, ...values]);
+  const result = await pool.query(
+    `SELECT l.request_id, l.employee_id, e.name, l.leave_type_id,
+            lt.name AS leave_type_name, lt.unit AS leave_unit,
+            l.start_date, l.end_date, l.partial_day,
+            l.partial_start_time, l.partial_end_time, l.partial_minutes,
+            l.chargeable_amount, j.standard_daily_mins,
+            l.status, l.reason
+       FROM leave_requests l
+       JOIN employees e ON e.tenant_id = l.tenant_id AND e.employee_id = l.employee_id
+       LEFT JOIN leave_types lt ON lt.tenant_id = l.tenant_id AND lt.leave_type_id = l.leave_type_id
+       LEFT JOIN job_profiles j ON j.tenant_id = e.tenant_id AND j.job_id = e.job_id
+      WHERE l.tenant_id = $1 AND ${clause} AND l.status IN ('approved', 'pending', 'rejected')
+      ORDER BY l.start_date, e.name`,
+    [req.tenantId, ...values],
+  );
   return result.rows;
 };
 

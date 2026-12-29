@@ -235,6 +235,45 @@ export const api = {
     request<EntityMap[K][]>(
       `/${resource}?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`,
     ),
+  listAll: async <K extends keyof EntityMap>(
+    resource: K,
+    query: Record<string, string | number> = {},
+  ): Promise<EntityMap[K][]> => {
+    const pageSize = 500;
+    const baseEntries = Object.entries(query).map(([key, value]) => [key, String(value)]);
+    const fetchPage = async (offset: number) => {
+      const params = new URLSearchParams([
+        ...baseEntries,
+        ["limit", String(pageSize)],
+        ["offset", String(offset)],
+      ]);
+      const response = await fetch(`/api/v1/${resource}?${params}`, {
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | EntityMap[K][]
+        | ProblemDetails
+        | null;
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new Event("tlt:unauthorized"));
+        throw new ApiError(response.status, payload as ProblemDetails | null);
+      }
+      const total = Number(response.headers.get("X-Total-Count") || 0);
+      return { items: (payload as EntityMap[K][]) || [], total };
+    };
+    const first = await fetchPage(0);
+    if (first.total <= first.items.length || first.items.length < pageSize) {
+      return first.items;
+    }
+    const maxPages = 20;
+    const offsets: number[] = [];
+    for (let offset = pageSize; offset < Math.min(first.total, pageSize * maxPages); offset += pageSize) {
+      offsets.push(offset);
+    }
+    const rest = await Promise.all(offsets.map(fetchPage));
+    return [first.items, ...rest.map((page) => page.items)].flat();
+  },
   listPage: <K extends keyof EntityMap>(resource: K, query: Record<string, string | number> = {}) =>
     request<PageResult<EntityMap[K]>>(`/${resource}?${new URLSearchParams(Object.entries({ ...query, page: query.page || 1, page_size: query.page_size || 25 }).map(([key, value]) => [key, String(value)]))}`),
   create: <K extends keyof EntityMap>(

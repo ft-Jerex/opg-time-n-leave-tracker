@@ -49,6 +49,7 @@ import { api } from "./lib/api";
 import { employeePresence, weeklyCompletedSeconds } from "./lib/attendance";
 import {
   formatLeaveAmount,
+  formatTeamLeaveDuration,
   hasLeavePeriodEnded,
   partialLeaveCharge,
 } from "./lib/leave";
@@ -339,6 +340,7 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
   );
   const [slideDirection, setSlideDirection] = useState("");
   const [weekResult, setWeekResult] = useState({ key: "", items: [] });
+  const [weekSessionsResult, setWeekSessionsResult] = useState({ key: "", items: [] });
   const [loadingKey, setLoadingKey] = useState("");
   const [loadError, setLoadError] = useState("");
   const dates = useMemo(() => workWeekDates(selectedDate), [selectedDate]);
@@ -381,17 +383,29 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
       cancelled = true;
     };
     setLoadingKey(weekKey);
-    api
-      .list("attendance-summaries", {
+    Promise.all([
+      api.list("attendance-summaries", {
         employee_id: employeeId,
         from,
         to,
         limit: 100,
         sort: "local_date",
         direction: "asc",
-      })
-      .then((items) => {
-        if (!cancelled) setWeekResult({ key: weekKey, items });
+      }),
+      api.list("attendance-sessions", {
+        employee_id: employeeId,
+        from,
+        to,
+        limit: 200,
+        sort: "clock_in_at",
+        direction: "asc",
+      }),
+    ])
+      .then(([items, sessionItems]) => {
+        if (!cancelled) {
+          setWeekResult({ key: weekKey, items });
+          setWeekSessionsResult({ key: weekKey, items: sessionItems });
+        }
       })
       .catch((error) => {
         if (!cancelled)
@@ -407,6 +421,9 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
   }, [cachedRows, employeeId, from, to, weekKey]);
 
   const summaries = weekResult.key === weekKey ? weekResult.items : cachedRows;
+  const weekSessions = weekSessionsResult.key === weekKey
+    ? weekSessionsResult.items
+    : (data["attendance-sessions"] || []);
   const jobProfile = data["job-profile"];
   const weekly = weeklyCompletedSeconds({
     dates,
@@ -424,8 +441,8 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
       month: "2-digit",
       day: "2-digit",
     });
-    for (const session of data["attendance-sessions"] || []) {
-      if (session.employee_id !== employeeId || !session.clock_in_at) continue;
+    for (const session of weekSessions || []) {
+      if (session.employee_id !== employeeId || !session.clock_in_at || session.status === "voided") continue;
       const localDate = dateFormatter.format(new Date(session.clock_in_at)).replaceAll("/", "-");
       if (localDate < from || localDate > to) continue;
       const current = map.get(localDate) || {
@@ -443,7 +460,7 @@ function WeeklyRecordedHours({ data, employee, tenant }) {
       map.set(localDate, current);
     }
     return map;
-  }, [data, employeeId, from, to, timeZone]);
+  }, [weekSessions, employeeId, from, to, timeZone]);
 
   const summaryByDate = useMemo(() => {
     const map = new Map();
@@ -1399,8 +1416,29 @@ function Attendance({
   const [selectedAdjustment, setSelectedAdjustment] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const formRef = useRef(null);
+  const [fullSummaries, setFullSummaries] = useState(null);
+  const [fullSessions, setFullSessions] = useState(null);
   const timeZone = tenant?.timezone || "UTC";
   const todayKey = localDateForTimeZone(timeZone);
+  useEffect(() => {
+    const employeeId = employee?.employee_id;
+    if (!employeeId) return undefined;
+    let cancelled = false;
+    Promise.all([
+      api.listAll("attendance-summaries", { employee_id: employeeId }),
+      api.listAll("attendance-sessions", { employee_id: employeeId }),
+    ])
+      .then(([summaryRows, sessionRows]) => {
+        if (!cancelled) {
+          setFullSummaries(summaryRows);
+          setFullSessions(sessionRows);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [employee?.employee_id, data["attendance-summaries"], data["attendance-sessions"]]);
   const [form, setForm] = useState({
     local_date: todayKey,
     start: "09:00",
@@ -1484,7 +1522,7 @@ function Attendance({
       notify(error.message, "error");
     }
   };
-  const summaries = data["attendance-summaries"]
+  const summaries = (fullSummaries ?? data["attendance-summaries"])
     .filter((item) => item.employee_id === employee?.employee_id)
     .filter((item) => statusFilter === "all" || item.status === statusFilter)
     .filter((item) =>
@@ -1504,8 +1542,8 @@ function Attendance({
       month: "2-digit",
       day: "2-digit",
     });
-    for (const session of data["attendance-sessions"] || []) {
-      if (session.employee_id !== employee?.employee_id || !session.clock_in_at) continue;
+    for (const session of fullSessions ?? data["attendance-sessions"] ?? []) {
+      if (session.employee_id !== employee?.employee_id || !session.clock_in_at || session.status === "voided") continue;
       const localDate = dateFormatter.format(new Date(session.clock_in_at)).replaceAll("/", "-");
       const current = map.get(localDate) || {
         firstIn: session.clock_in_at,
@@ -1522,7 +1560,7 @@ function Attendance({
       map.set(localDate, current);
     }
     return map;
-  }, [data, employee?.employee_id, timeZone]);
+  }, [fullSessions, data, employee?.employee_id, timeZone]);
 
   const holidayByDate = useMemo(() => {
     const map = new Map();
@@ -4943,7 +4981,81 @@ function WhosIn({ data, user, tenant }) {
   const today = localDateForTimeZone(timeZone);
   const [selectedDate, setSelectedDate] = useState(today);
   const [monthOffset, setMonthOffset] = useState(0);
+  const [monthRecords, setMonthRecords] = useState(() => new Map());
+  const [loadingMonth, setLoadingMonth] = useState(false);
+  const [monthError, setMonthError] = useState("");
   const datePickerRef = useRef(null);
+
+  const calendarDate = monthDateForTimeZone(timeZone, monthOffset);
+  const monthLabel = calendarDate.toLocaleDateString("en", { month: "long", year: "numeric" });
+  const activeMonthKey =
+    view === "calendar"
+      ? `${calendarDate.getUTCFullYear()}-${String(calendarDate.getUTCMonth() + 1).padStart(2, "0")}`
+      : /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
+        ? selectedDate.slice(0, 7)
+        : today.slice(0, 7);
+
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}$/.test(activeMonthKey)) return;
+    let active = true;
+    const [year, month] = activeMonthKey.split("-").map(Number);
+    const monthStart = `${activeMonthKey}-01`;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const monthEnd = `${activeMonthKey}-${String(lastDay).padStart(2, "0")}`;
+    setLoadingMonth(true);
+    setMonthError("");
+    Promise.all([
+      api.listAll("attendance-sessions", { from: monthStart, to: monthEnd }),
+      api.listAll("attendance-summaries", { from: monthStart, to: monthEnd }),
+      api.listAll("leave-requests", { from: monthStart, to: monthEnd }),
+    ])
+      .then(([sessions, summaries, leaveRequests]) => {
+        if (!active) return;
+        setMonthRecords((previous) => {
+          const next = new Map(previous);
+          next.set(activeMonthKey, { sessions, summaries, leaveRequests });
+          return next;
+        });
+      })
+      .catch((failure) => {
+        if (active) setMonthError(failure?.message || "Unable to load attendance history.");
+      })
+      .finally(() => {
+        if (active) setLoadingMonth(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeMonthKey]);
+
+  const activeMonthData = monthRecords.get(activeMonthKey);
+
+  const mergedSessions = useMemo(() => {
+    const byId = new Map();
+    for (const record of monthRecords.values()) {
+      for (const session of record.sessions || []) byId.set(session.session_id, session);
+    }
+    for (const session of data["attendance-sessions"] || []) byId.set(session.session_id, session);
+    return [...byId.values()].filter((session) => session.status !== "voided");
+  }, [data, monthRecords]);
+
+  const mergedSummaries = useMemo(() => {
+    const byId = new Map();
+    for (const record of monthRecords.values()) {
+      for (const summary of record.summaries || []) byId.set(summary.summary_id, summary);
+    }
+    for (const summary of data["attendance-summaries"] || []) byId.set(summary.summary_id, summary);
+    return [...byId.values()];
+  }, [data, monthRecords]);
+
+  const mergedLeaveRequests = useMemo(() => {
+    const byId = new Map();
+    for (const record of monthRecords.values()) {
+      for (const req of record.leaveRequests || []) byId.set(req.request_id, req);
+    }
+    for (const req of data["leave-requests"] || []) byId.set(req.request_id, req);
+    return [...byId.values()];
+  }, [data, monthRecords]);
 
   const departmentsById = useMemo(
     () => new Map((data.departments || []).map((item) => [item.department_id, item.name])),
@@ -4966,7 +5078,7 @@ function WhosIn({ data, user, tenant }) {
   // Index closed/open sessions by employee and tenant-local date for daily team history.
   const sessionsByEmpDate = useMemo(() => {
     const map = new Map();
-    for (const session of data["attendance-sessions"] || []) {
+    for (const session of mergedSessions) {
       if (!scopedEmployeeIds.has(session.employee_id) || !session.clock_in_at) continue;
       const localDate = localDateForTimeZone(timeZone, new Date(session.clock_in_at));
       const key = `${session.employee_id}|${localDate}`;
@@ -4993,28 +5105,28 @@ function WhosIn({ data, user, tenant }) {
       map.set(key, current);
     }
     return map;
-  }, [data, scopedEmployeeIds, timeZone]);
+  }, [mergedSessions, scopedEmployeeIds, timeZone]);
 
   const summariesByEmpDate = useMemo(() => {
     const map = new Map();
-    for (const summary of data["attendance-summaries"] || []) {
+    for (const summary of mergedSummaries) {
       if (!scopedEmployeeIds.has(summary.employee_id)) continue;
       map.set(`${summary.employee_id}|${summary.local_date}`, summary);
     }
     return map;
-  }, [data, scopedEmployeeIds]);
+  }, [mergedSummaries, scopedEmployeeIds]);
 
   // Aggregate per-date team counts so the Calendar view highlights active days.
   const teamStatsByDate = useMemo(() => {
     const map = new Map();
     for (const emp of scopedEmployees) {
-      for (const summary of data["attendance-summaries"] || []) {
+      for (const summary of mergedSummaries) {
         if (summary.employee_id !== emp.employee_id) continue;
         const entry = map.get(summary.local_date) || { recorded: new Set(), openCount: 0 };
         entry.recorded.add(emp.employee_id);
         map.set(summary.local_date, entry);
       }
-      for (const session of data["attendance-sessions"] || []) {
+      for (const session of mergedSessions) {
         if (session.employee_id !== emp.employee_id || !session.clock_in_at) continue;
         const d = localDateForTimeZone(timeZone, new Date(session.clock_in_at));
         const entry = map.get(d) || { recorded: new Set(), openCount: 0 };
@@ -5024,7 +5136,7 @@ function WhosIn({ data, user, tenant }) {
       }
     }
     return map;
-  }, [data, scopedEmployees, timeZone]);
+  }, [mergedSessions, mergedSummaries, scopedEmployees, timeZone]);
 
   const rows = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -5034,7 +5146,7 @@ function WhosIn({ data, user, tenant }) {
         const key = `${item.employee_id}|${selectedDate}`;
         const daySession = sessionsByEmpDate.get(key) || null;
         const daySummary = summariesByEmpDate.get(key) || null;
-        const onLeave = (data["leave-requests"] || []).some(
+        const onLeave = mergedLeaveRequests.some(
           (req) =>
             req.employee_id === item.employee_id &&
             req.status === "approved" &&
@@ -5046,8 +5158,8 @@ function WhosIn({ data, user, tenant }) {
           : selectedDate === today
             ? employeePresence({
                 employeeId: item.employee_id,
-                sessions: data["attendance-sessions"],
-                leaveRequests: data["leave-requests"],
+                sessions: mergedSessions,
+                leaveRequests: mergedLeaveRequests,
                 localDate: selectedDate,
               })
             : daySession?.hasOpen
@@ -5082,9 +5194,10 @@ function WhosIn({ data, user, tenant }) {
           a.name.localeCompare(b.name),
       );
   }, [
-    data,
     departmentsById,
     filter,
+    mergedLeaveRequests,
+    mergedSessions,
     query,
     scopedEmployees,
     selectedDate,
@@ -5093,8 +5206,6 @@ function WhosIn({ data, user, tenant }) {
     today,
   ]);
 
-  const calendarDate = monthDateForTimeZone(timeZone, monthOffset);
-  const monthLabel = calendarDate.toLocaleDateString("en", { month: "long", year: "numeric" });
   const selectDateAndSyncMonth = (isoDate) => {
     if (!isoDate) return;
     setSelectedDate(isoDate);
@@ -5374,6 +5485,8 @@ function WhosIn({ data, user, tenant }) {
         <p className="text-xs tabular-nums text-[#A3A3A3]">
           {rows.length} {rows.length === 1 ? "member" : "members"} · {clockedInCount} clocked
           in · {recordedCount} recorded · {onLeaveCount} on leave
+          {loadingMonth && !activeMonthData ? " · Loading history…" : ""}
+          {monthError ? ` · ${monthError}` : ""}
         </p>
 
         <AnimatedContent
@@ -5939,10 +6052,9 @@ function TeamCalendarView({
                 }
                 details.forEach((item) => {
                   const employeeName = names.get(item.employee_id) || item.name || "Team member";
-                  const leaveLabel = leaveTypes.get(item.leave_type_id) || "Leave";
-                  const durationDays =
-                    item.chargeable_amount ??
-                    chargeableDays(item.start_date, item.end_date, holidays);
+                  const leaveLabel =
+                    item.leave_type_name || leaveTypes.get(item.leave_type_id) || "Leave";
+                  const duration = formatTeamLeaveDuration(item, holidays);
                   items.push(
                     <section key={item.request_id} className="space-y-3 py-3.5 first:pt-1 last:pb-1">
                       <div className="flex items-center justify-between gap-3">
@@ -5962,10 +6074,16 @@ function TeamCalendarView({
                           </dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-xs font-medium text-[#A3A3A3]">Schedule</dt>
+                          <dd className="text-right text-[#E5E5E5]">
+                            {duration.modeLabel}
+                            {duration.timeWindow ? ` · ${duration.timeWindow}` : ""}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
                           <dt className="text-xs font-medium text-[#A3A3A3]">Duration</dt>
                           <dd className="text-right tabular-nums text-[#E5E5E5]">
-                            {formatLeaveAmount(durationDays)}{" "}
-                            {Number(durationDays) === 1 ? "day" : "days"}
+                            {duration.summary}
                           </dd>
                         </div>
                       </dl>
@@ -6026,13 +6144,15 @@ function TeamCalendarView({
                       ) : null}
                       {scheduled.slice(0, 2).map((item) => {
                         const employeeName = names.get(item.employee_id) || item.name || "Team member";
-                        const leaveLabel = leaveTypes.get(item.leave_type_id) || "Leave";
+                        const leaveLabel =
+                          item.leave_type_name || leaveTypes.get(item.leave_type_id) || "Leave";
+                        const duration = formatTeamLeaveDuration(item, holidays);
                         const isPending = item.status === "pending";
                         return (
                           <div
                             key={item.request_id}
-                            title={`${employeeName} · ${leaveLabel}${isPending ? " (Pending)" : ""}`}
-                            className={`truncate rounded-[6px] border-l-2 px-2 py-1 text-[11px] font-medium ${
+                            title={`${employeeName} · ${leaveLabel} · ${duration.summary}${isPending ? " (Pending)" : ""}`}
+                            className={`flex items-center justify-between gap-1.5 rounded-[6px] border-l-2 px-2 py-1 text-[11px] font-medium ${
                               repeatedEmployee
                                 ? "border-[#F87171] bg-[#2D1215]/90 text-[#FCA5A5]"
                                 : isPending
@@ -6040,7 +6160,10 @@ function TeamCalendarView({
                                   : "border-[#34D399] bg-[#0E291C]/80 text-[#6EE7B7]"
                             }`}
                           >
-                            {employeeName}
+                            <span className="truncate">{employeeName}</span>
+                            <span className="shrink-0 tabular-nums opacity-85">
+                              {duration.shortBadge}
+                            </span>
                           </div>
                         );
                       })}
@@ -6080,10 +6203,9 @@ function TeamCalendarView({
                 <div className="divide-y divide-[#1F1F1F] border-t border-[#242424] md:mt-3 md:border-t-0">
                   {selectedDayDetails.details.map((item) => {
                     const employeeName = names.get(item.employee_id) || item.name || "Team member";
-                    const leaveLabel = leaveTypes.get(item.leave_type_id) || "Leave";
-                    const durationDays =
-                      item.chargeable_amount ??
-                      chargeableDays(item.start_date, item.end_date, holidays);
+                    const leaveLabel =
+                      item.leave_type_name || leaveTypes.get(item.leave_type_id) || "Leave";
+                    const duration = formatTeamLeaveDuration(item, holidays);
                     return (
                       <div
                         key={item.request_id}
@@ -6095,8 +6217,7 @@ function TeamCalendarView({
                           </p>
                           <p className="text-xs leading-relaxed text-[#A3A3A3] tabular-nums">
                             {leaveLabel} · {date(item.start_date)} – {date(item.end_date)} ·{" "}
-                            {formatLeaveAmount(durationDays)}{" "}
-                            {Number(durationDays) === 1 ? "day" : "days"}
+                            {duration.summary}
                             {item.reason ? ` · ${item.reason}` : ""}
                           </p>
                         </div>
@@ -6118,9 +6239,7 @@ function TeamCalendarView({
           <>
             <div className="divide-y divide-[#1F1F1F] border-t border-[#262626] md:hidden">
               {visibleRows.map((item) => {
-                const durationDays =
-                  item.chargeable_amount ??
-                  chargeableDays(item.start_date, item.end_date, holidays);
+                const duration = formatTeamLeaveDuration(item, holidays);
                 return (
                   <div key={item.request_id} className="space-y-1.5 py-3.5">
                     <div className="flex items-start justify-between gap-3">
@@ -6129,7 +6248,7 @@ function TeamCalendarView({
                           {names.get(item.employee_id) || item.name || "Team member"}
                         </p>
                         <p className="text-xs text-[#B3B3B3]">
-                          {leaveTypes.get(item.leave_type_id) || "Leave"}
+                          {item.leave_type_name || leaveTypes.get(item.leave_type_id) || "Leave"}
                         </p>
                       </div>
                       <div className="shrink-0 pt-0.5">
@@ -6137,9 +6256,7 @@ function TeamCalendarView({
                       </div>
                     </div>
                     <p className="text-xs tabular-nums text-[#A3A3A3]">
-                      {date(item.start_date)} – {date(item.end_date)} ·{" "}
-                      {formatLeaveAmount(durationDays)}{" "}
-                      {Number(durationDays) === 1 ? "day" : "days"}
+                      {date(item.start_date)} – {date(item.end_date)} · {duration.summary}
                     </p>
                     {item.reason ? (
                       <p className="text-xs leading-relaxed text-[#8C8C8C]">{item.reason}</p>
@@ -6178,37 +6295,43 @@ function TeamCalendarView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222222]">
-                {visibleRows.map((item) => (
-                  <tr key={item.request_id} className="transition-colors hover:bg-[#171717]">
-                    <td className="px-4 py-3 font-semibold text-white">
-                      {names.get(item.employee_id) || item.name || "Team member"}
-                    </td>
-                    <td className="px-4 py-3 text-[#E5E5E5]">
-                      {leaveTypes.get(item.leave_type_id) || "Leave"}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-[#E5E5E5]">
-                      {date(item.start_date)} – {date(item.end_date)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-[#D4D4D4]">
-                      {(() => {
-                        const durationDays =
-                          item.chargeable_amount ??
-                          chargeableDays(item.start_date, item.end_date, holidays);
-                        return `${formatLeaveAmount(durationDays)} ${
-                          Number(durationDays) === 1 ? "day" : "days"
-                        }`;
-                      })()}
-                    </td>
-                    <td className="max-w-[260px] truncate px-4 py-3 text-[#A3A3A3]">
-                      {item.reason || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end">
-                        <Status value={item.status} minimal />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {visibleRows.map((item) => {
+                  const duration = formatTeamLeaveDuration(item, holidays);
+                  const durationDays =
+                    item.chargeable_amount ??
+                    chargeableDays(item.start_date, item.end_date, holidays);
+                  return (
+                    <tr key={item.request_id} className="transition-colors hover:bg-[#171717]">
+                      <td className="px-4 py-3 font-semibold text-white">
+                        {names.get(item.employee_id) || item.name || "Team member"}
+                      </td>
+                      <td className="px-4 py-3 text-[#E5E5E5]">
+                        {item.leave_type_name || leaveTypes.get(item.leave_type_id) || "Leave"}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-[#E5E5E5]">
+                        {date(item.start_date)} – {date(item.end_date)}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-[#D4D4D4]">
+                        <span className="block font-medium text-white">
+                          {duration.modeLabel} · {duration.hoursText}
+                        </span>
+                        <span className="block text-xs text-[#A3A3A3]">
+                          {duration.timeWindow ? `${duration.timeWindow} · ` : ""}
+                          {formatLeaveAmount(durationDays)}{" "}
+                          {Number(durationDays) === 1 ? "day" : "days"}
+                        </span>
+                      </td>
+                      <td className="max-w-[260px] truncate px-4 py-3 text-[#A3A3A3]">
+                        {item.reason || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end">
+                          <Status value={item.status} minimal />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -7262,8 +7385,20 @@ function App() {
       const selectedResources = user.capabilities.includes("users:write")
         ? resourceNames
         : employeeResources;
+      const bulkResources = new Set([
+        "employees",
+        "attendance-sessions",
+        "attendance-summaries",
+        "attendance-adjustments",
+        "leave-ledger-entries",
+        "leave-requests",
+        "overtime-requests",
+        "holidays",
+      ]);
       const values = await Promise.all([
-        ...selectedResources.map((name) => api.list(name)),
+        ...selectedResources.map((name) =>
+          api.list(name, bulkResources.has(name) ? { limit: 500 } : {}),
+        ),
         api.myJobProfile(),
         api.myLeaveOptions(),
       ]);
