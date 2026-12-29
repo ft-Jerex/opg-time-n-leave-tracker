@@ -46,7 +46,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "./lib/api";
-import { employeePresence, weeklyCompletedSeconds } from "./lib/attendance";
+import { employeePresence, weeklyCompletedSeconds, whosInEmployees } from "./lib/attendance";
 import {
   formatLeaveAmount,
   formatTeamLeaveDuration,
@@ -5063,11 +5063,8 @@ function WhosIn({ data, user, tenant }) {
   );
 
   const scopedEmployees = useMemo(
-    () =>
-      (data.employees || []).filter(
-        (item) => item.employee_id !== user.employee_id && item.status === "active",
-      ),
-    [data.employees, user.employee_id],
+    () => whosInEmployees(data.employees, user),
+    [data.employees, user],
   );
 
   const scopedEmployeeIds = useMemo(
@@ -5276,8 +5273,13 @@ function WhosIn({ data, user, tenant }) {
                       {initials(item.name)}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-white">
-                        {item.name}
+                      <span className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                        <span className="truncate">{item.name}</span>
+                        {item.employee_id === user?.employee_id ? (
+                          <span className="shrink-0 rounded border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                            You
+                          </span>
+                        ) : null}
                       </span>
                       <span className="mt-0.5 block truncate text-xs tabular-nums text-[#A3A3A3]">
                         {item.employee_number}
@@ -5349,7 +5351,14 @@ function WhosIn({ data, user, tenant }) {
                       {initials(item.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">{item.name}</p>
+                      <p className="flex items-center gap-2 truncate font-semibold text-white">
+                        <span className="truncate">{item.name}</span>
+                        {item.employee_id === user?.employee_id ? (
+                          <span className="shrink-0 rounded border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                            You
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="text-xs tabular-nums text-[#A3A3A3]">{item.employee_number}</p>
                     </div>
                   </div>

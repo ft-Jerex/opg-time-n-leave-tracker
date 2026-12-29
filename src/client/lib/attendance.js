@@ -62,3 +62,16 @@ export const employeePresence = ({ employeeId, sessions, leaveRequests, localDat
     ? "clocked_in"
     : "clocked_out";
 };
+
+/**
+ * Returns active employees visible in Who's in, always including the signed-in viewer.
+ */
+export const whosInEmployees = (employees, user) => {
+  const isHrScope = Boolean(user?.capabilities?.includes("users:write"));
+  const viewerId = user?.employee_id;
+  return (employees || []).filter((item) => {
+    if (item?.status !== "active") return false;
+    if (isHrScope) return true;
+    return item.employee_id === viewerId || item.manager_id === viewerId;
+  });
+};

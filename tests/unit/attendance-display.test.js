@@ -5,6 +5,7 @@ import {
   employeePresence,
   shouldConfirmEarlyClockOut,
   weeklyCompletedSeconds,
+  whosInEmployees,
 } from "../../src/client/lib/attendance.js";
 
 test("clock-out needs confirmation only below a configured daily limit", () => {
@@ -105,5 +106,33 @@ test("approved leave replaces clocked-in status in Who's in", () => {
       }],
     }),
     "on_leave",
+  );
+});
+
+test("Who's in includes the signed-in viewer alongside scoped active employees", () => {
+  const employees = [
+    { employee_id: "hr-1", manager_id: null, status: "active" },
+    { employee_id: "mgr-1", manager_id: "hr-1", status: "active" },
+    { employee_id: "emp-1", manager_id: "mgr-1", status: "active" },
+    { employee_id: "emp-2", manager_id: "other-mgr", status: "active" },
+    { employee_id: "emp-inactive", manager_id: "hr-1", status: "inactive" },
+  ];
+
+  const hrList = whosInEmployees(employees, {
+    employee_id: "hr-1",
+    capabilities: ["users:write"],
+  });
+  assert.deepEqual(
+    hrList.map((item) => item.employee_id),
+    ["hr-1", "mgr-1", "emp-1", "emp-2"],
+  );
+
+  const mgrList = whosInEmployees(employees, {
+    employee_id: "mgr-1",
+    capabilities: ["leave:approve"],
+  });
+  assert.deepEqual(
+    mgrList.map((item) => item.employee_id),
+    ["mgr-1", "emp-1"],
   );
 });
